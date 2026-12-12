@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Fdd.Core\Fdd.Core.csproj" />
+    <!-- The server providers' migrations, for test runs with FDD_TEST_SQLSERVER or FDD_TEST_POSTGRES set. -->
+    <ProjectReference Include="..\..\src\Fdd.Persistence.SqlServer\Fdd.Persistence.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\Fdd.Persistence.Postgres\Fdd.Persistence.Postgres.csproj" />
+  </ItemGroup>
+
+</Project>

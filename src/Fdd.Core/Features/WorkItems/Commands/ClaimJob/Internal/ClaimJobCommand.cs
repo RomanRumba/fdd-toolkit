@@ -1,0 +1,24 @@
+using Fdd.Core.Abstractions;
+using Fdd.Core.Domain.People;
+
+namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
+
+/// <summary>
+/// A developer claims a work item's queued AI job (for now: analysis of an accepted feature), so no one else
+/// runs it at the same time. Claiming again renews your own claim. Returns what the agent needs to start:
+/// where the feature file goes and, while the file is not recorded yet, the approved write-up to put in it. A bug has
+/// no feature file, so for a bug these are empty: the report is read with get_bug.
+/// With <paramref name="Job"/>, the claim is refused (and nothing changes) when another job is waiting, so a reviewer
+/// never starts or renews a build by mistake.
+/// </summary>
+[RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+public sealed record ClaimJobCommand(Guid WorkItemId, string? Job = null) : ICommand<Result<ClaimedJob>>;
+
+public sealed record ClaimedJob(
+    Guid WorkItemId,
+    string Job,
+    DateTime ClaimExpiresAt,
+    string? FeatureFilePath,
+    bool FileAlreadyRecorded,
+    int? DocumentVersion,
+    string? DocumentContent);

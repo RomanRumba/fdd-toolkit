@@ -1,0 +1,43 @@
+---
+name: session-start
+description: Shows what is waiting for you in the FDD Toolkit (approvals, clarifications, drafts, features waiting for analysis) and suggests what to do next. Use at the start of a session, or when someone asks what is waiting, what to work on, or what they should look at.
+---
+
+# Session start check
+
+Call `session_start` on the **fdd** MCP server. Nothing in the toolkit starts an AI agent on its own, so this
+check is where waiting work shows up. The fdd server tells you to run this check by yourself with your first
+answer in each session, so the user does not have to type /session-start. Then keep it short (a few lines) and go on
+with what the user asked.
+
+Report only the lists that are not empty, shortest first, in plain words. For each item give the title and
+what to run:
+
+| List | Suggest |
+|---|---|
+| approvalsWaitingForYou | `/approve-feature <id>`; when the note says it changed since an earlier version, say so: the approver saw it before and reads only the changes |
+| needsYourClarification | `/clarify-feature <id>`, quoting the developers' question from the note |
+| yourBlockedFeatures | read who rejected it and why in `get_work_item` (`rejections`); then update the feature (`/update-feature <id>`) or close it |
+| yourDrafts | `/new-feature` to resume the interview |
+| yourClaims | continue the job; the claim expires at the time shown |
+| waitingForAnalysis | `/pick-up-feature <id>`, then `/analyze <id>`; mention items marked stale |
+| analysesToConfirm | review with `get_analysis`, then confirm; when the note says so, decide in the same step whether it touches the core system |
+| notInAFeatureSet | `/features-list`: place each in a feature set, so progress shows it in its subject area |
+| readyForDesign | `/design <id>`, highest priority first (features without a priority come last) |
+| designReviewsWaiting | review it: `/design <id>` (the reviewing section) |
+| yourDesignsWithChangesRequested | `/design <id>` again, with the reviewer's reason from the note |
+| buildWork | `/build <id>`; the note says whether to start, continue, address review changes, or confirm completion |
+| codeReviewsWaiting | `/review <id>`, in a fresh session or subagent (not by the builder) |
+| bugWork | `/fix-bug <id>`, critical first; the note says whether to assess, continue, fix or test. A bug "waiting for the reporter's answer" needs nothing from you until it comes back |
+| yourBugsToVerify | check the fix with the original steps, then `/fix-bug <id>` to give the verdict |
+| questionsForYou | a developer asks about a bug you reported: quote the question from the note, ask the user, and record their answer with `answer_reporter_question`; the bug waits for it |
+| criticalBugsOpen | for project owners: the open critical bugs and where each stands; no action unless one is stuck |
+| findingsToReview | read them with `list_comments`; then `/analyze <id>` again, or dismiss each with a reason |
+
+If every list is empty, say there is nothing waiting, in one line.
+
+For project owners, senior developers and the CEO, also call `get_progress` and add one line: the project's
+percentage, and any **late** feature sets by name (suggest `/progress` for more). Leave the line out when nothing is
+late and the user did not ask about progress.
+
+Do not start any of the work yourself. Ask the user what they want to do first.

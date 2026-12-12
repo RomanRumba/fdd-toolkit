@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The PostgreSQL migrations of the FDD Toolkit's database. The model is in Fdd.Core; EF Core writes provider-specific
+    column types into migrations, so PostgreSQL keeps its own set here, next to SQLite's in Fdd.Core and SQL Server's
+    in Fdd.Persistence.SqlServer. Add a migration for every provider with scripts/add-migration.ps1.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Fdd.Persistence.Postgres</RootNamespace>
+    <!-- Not a package of its own: the fdd and fdd-mcp tools carry it. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fdd.Core\Fdd.Core.csproj" />
+  </ItemGroup>
+
+</Project>

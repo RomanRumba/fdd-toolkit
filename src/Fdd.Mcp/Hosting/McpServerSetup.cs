@@ -1,0 +1,102 @@
+using Fdd.Core;
+using Fdd.Core.Abstractions;
+using Fdd.Core.Persistence;
+using Fdd.Mcp.Auth;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
+
+namespace Fdd.Mcp.Hosting;
+
+/// <summary>The wiring shared by the stdio host, the HTTP host and the tests; only the transport and the caller differ.</summary>
+internal static class McpServerSetup
+{
+    public const string ServerName = "fdd";
+    /// <summary>The package version, set once in Directory.Build.props.</summary>
+    public static string ServerVersion { get; } =
+        typeof(McpServerSetup).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "unknown";
+
+    private const string Instructions =
+        """
+        FDD Toolkit: the shared record of features, approvals and settings for this project.
+        Session start: when you answer the first message of a conversation, call session_start first, once, whatever the
+        message asks. Tell the user in a few lines what is waiting for them (only the lists that are not empty, each
+        item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then
+        answer the message. Do not call it again unless the user asks what is waiting. A subagent with a given task
+        skips this.
+        Every tool acts as the person this server knows you as; list_people shows who that is (isYou)
+        and gives the ids needed to name approvers, by person or by role.
+        The server enforces the rules (roles, allowed status changes, approvals). Every refusal says why:
+        - When it is about the input (a missing or wrong argument, text too long, an unknown value), correct the
+          input and call again.
+        - When a rule was not met (a role, a status, an approval, a stale version), tell the user and do not retry
+          the same call. For a stale version, read the item again first.
+        Results are compact; ask get_work_item for a summary of one item.
+        """;
+
+    /// <summary>Local mode: every call acts as the one configured person.</summary>
+    public static IMcpServerBuilder AddFddMcpServer(
+        this IServiceCollection services, FddServerOptions options, Action<DbContextOptionsBuilder>? configureDb = null)
+    {
+        services.AddSingleton(options);
+        services.AddScoped<ICurrentUser, LocalUser>();
+        return services.AddFddMcpCore(configureDb ?? (db => db.UseFddDatabase(options.Database)));
+    }
+
+    /// <summary>The server without a caller; the host registers <see cref="ICurrentUser"/>.</summary>
+    public static IMcpServerBuilder AddFddMcpCore(this IServiceCollection services, Action<DbContextOptionsBuilder> configureDb)
+    {
+        services.AddFddCore(configureDb);
+        services.AddHostedService<Worker.OutboxWorker>();
+
+        return services
+            .AddMcpServer(o =>
+            {
+                o.ServerInfo = new Implementation { Name = ServerName, Version = ServerVersion };
+                o.ServerInstructions = Instructions;
+            })
+            .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorFilter.Apply))
+            .WithToolsFromAssembly(typeof(McpServerSetup).Assembly);
+    }
+
+    /// <summary>Creates a SQLite file's folder, then applies any pending migrations (SQL Server: creates the database too).</summary>
+    public static async Task MigrateAsync(IServiceProvider services, DatabaseSettings database, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FddDbContext>();
+        FddDatabase.PrepareLocation(database);
+        // Before migrations change an existing SQLite file, keep a copy, so a failed upgrade can be undone.
+        if (database.IsSqlite && File.Exists(database.Database) && (await db.Database.GetPendingMigrationsAsync(ct)).Any()
+            && (await db.Database.GetAppliedMigrationsAsync(ct)).Any())
+        {
+            var now = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+            var backup = await FddBackup.BeforeMigrationAsync(database, now, ct);
+            if (backup is not null)
+                await Console.Error.WriteLineAsync($"fdd-mcp: copied the database to {backup} before upgrading it.");
+        }
+        await db.Database.MigrateAsync(ct);
+    }
+
+    /// <summary>
+    /// Applies migrations (in local mode this server is the only one that does) and checks the configured
+    /// project and person exist, so a misconfigured server fails at start with a clear message.
+    /// </summary>
+    public static async Task PrepareDatabase(IServiceProvider services, CancellationToken ct)
+    {
+        var options = services.GetRequiredService<FddServerOptions>();
+        await MigrateAsync(services, options.Database, ct);
+
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FddDbContext>();
+        var problems = new List<string>();
+        if (!await db.Projects.AnyAsync(p => p.Id == options.ProjectId, ct))
+            problems.Add($"Project {options.ProjectId} does not exist in {FddDatabase.Describe(options.Database)}.");
+        if (!await db.PersonRoles.AnyAsync(pr => pr.PersonId == options.PersonId && pr.ProjectId == options.ProjectId, ct))
+            problems.Add($"Person {options.PersonId} holds no role in project {options.ProjectId}.");
+        if (problems.Count > 0)
+            throw new FddConfigurationException(problems);
+    }
+}

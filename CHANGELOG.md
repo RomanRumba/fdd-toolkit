@@ -1,0 +1,264 @@
+# Changelog
+
+Each version of the FDD Toolkit: the `fdd` CLI (`Fdd.Toolkit`) and the `fdd-mcp` server (`Fdd.Toolkit.Server`) share
+one version number. Upgrade both together:
+
+```powershell
+dotnet tool update -g Fdd.Toolkit
+dotnet tool update -g Fdd.Toolkit.Server
+```
+
+The server upgrades its database when it starts. In each project, run `fdd skills --update` to bring the skill files
+to the new version (from 0.14.0 on).
+
+## 0.15.0
+
+Corrections found by a test agent that used the toolkit on a small new project.
+
+### Added
+- `fdd backup`: copies the SQLite database to a `backups` folder next to it (or `--out <file>`), safely while the
+  server runs. Before `fdd migrate` or the server upgrades an existing SQLite database, it copies it there first; the
+  last 5 of these copies are kept.
+- A feature that waits for approval again shows what changed. `get_document` gives `changesForApproval`: a line
+  diff since the approved version, or since the previous version when none was approved yet (after a rejection).
+  The approval request in `session_start` says how many lines changed, and `get_work_item` gives the latest and the
+  approved version and the rejections of the round before. `/approve-feature` starts with the changes and checks
+  them against the earlier rejection reasons.
+- `ask_reporter` and `answer_reporter_question`: a developer asks the reporter of a bug something only they know.
+  The claim is released and the bug leaves the work queue until the reporter answers. The reporter sees the question
+  in `session_start` (`questionsForYou`) and, with notifications set up, gets `bug-question-asked`; the developer who
+  asked gets `bug-question-answered`. A developer can record an answer given another way, or withdraw the question.
+  Before, `/fix-bug` could only leave a comment that reached nobody.
+- `merge_classes`: merges a class into another when a table was renamed (the import reports the old name missing)
+  or two classes are one. Its knowledge moves, a change entry records why, and work items point to the class that
+  remains. `/import-domain-model` and `/model` told agents to merge knowledge before there was a tool for it.
+- `retire_class`: a class whose table was dropped on purpose is no longer listed, chosen as an owner or reported
+  missing. Its knowledge is kept, and the next import revives it if the table comes back.
+- Relationships keep their multiplicities (`"1"`, `"0..1"`, `"*"`) from the diagram, and `get_model_slice` shows them.
+- `import_domain_model` gives the id of each class missing from the diagram, and warns about a member with a database
+  size in parentheses (`decimal(10,2)`), which Mermaid draws as a method.
+- `/import-domain-model` has exact rules for the diagram, with an example: nullable columns, sizes, composite keys,
+  unique columns, multiplicities, join tables, database schemas and table names that are not business names.
+- `import_domain_model` returns every class in the diagram with its `id` and `version`, so an agent can write
+  summaries and entries next without a search and a read for each class.
+- `add_class_entry` takes `pinned: true`, so a lasting rule stays in view from the start (one call, not two).
+- `claim_job` takes an optional `job` (for example `review`). When another job is waiting, the claim is refused and
+  nothing changes. Before, a reviewer could start or renew the build by mistake.
+- `dismiss_finding` takes `fixed: true`, to close a finding that was fixed (before, a finding could only be
+  dismissed, so fixed findings stayed open).
+- Design no longer waits for a priority. A priority only orders the work: `readyForDesign` lists the prioritized
+  features first, then the others. Before, an analyzed feature without a priority could not be designed, even when
+  it was the only one, and nothing listed it. `/plan` changes the order of a few features when asked, with no full
+  planning session.
+- *Open questions* sections in `docs/project-description.md` and `docs/domain-model.md`.
+
+### Changed: a simpler approval process
+- **Feature approval has one setting, `approvals.minimum`.** Every named approver must approve (for a role, one
+  person holding it), at least `approvals.minimum` of them. `approvals.require-all-named` and
+  `approvals.block-self-approval` are removed: nobody approves their own feature, design or code, in any project.
+- **`approvals.minimum` can be 0.** Then a feature submitted with no approvers is accepted at once, and so is an
+  update of it. The `solo` preset uses 0.
+- **The core sign-off is removed** (`gates.developer-sign-off-on-core`, `sign_off_core`, the `coreSignOffsNeeded` list
+  and `/plan`'s `awaitingCoreSignOff`). It was off in every preset; the core decision covers it.
+- **Analysis confirmation and the core decision are one step.** When the core estimate is unsure, the analysis waits
+  for confirmation, even when the project does not ask to confirm analyses, and the developer decides about the core
+  in `confirm_analysis`. The separate `coreFlagsToDecide` list is removed. `set_core_flag` still changes the flag later.
+- **`save_analysis` takes `touchesCoreSystem`:** when the core estimate is unsure and the developer decided in the
+  conversation, the decision goes with the analysis, and no confirmation step follows. `/analyze` asks for it then.
+- **Solo has no self-checks:** the `solo` preset turns off analysis confirmation and design review too (code review was
+  off already). An existing solo project keeps its saved values: run `apply_preset` with `solo` again to get these.
+
+### Changed
+- Progress leaves out an inspection the project does not do (design or code review off) and scales the other
+  milestone weights to 100%. Without a code review, the code milestone counts when every build task is done or
+  skipped; with one, code inspection counts when the review passes. Before, both counted only at completion, so a
+  solo feature with its code done showed 44%.
+- The session start check runs by itself: the fdd server tells the agent to call `session_start` once, with its
+  answer to the first message of each conversation, and to show what is waiting in a few lines before it answers.
+  Users no longer type `/session-start` (it still works, to see the list again).
+- `session_start` lists an assessing or fixing bug that nobody holds (an expired claim, or an answered question) in
+  `bugWork` for every developer. Before, only the developer whose claim it was saw it.
+- A tool call with arguments that do not fit the tool now gets a message that names each wrong place (for example
+  `requirements[0]: expected object, got string`, a missing argument, or an argument the tool does not have) and
+  says to correct it and call again. Before, the MCP library gave only "An error occurred invoking …".
+- `/analyze` does not claim again a feature you just picked up, lets you do the owner-agent work yourself when one
+  or two small classes are touched, and tells the developer when `db-overview.md` does not say what counts as core.
+- `get_work_item` lists the `rejections` of the current approval round, with who rejected and why, so the author can
+  act on them. Before, the reason could not be read.
+- `complete_feature` is refused while a review finding of `minor` severity or worse is open, also after a passed
+  review. Close each one first: fixed (a commit with the ref), dismissed with a reason, or reported as a bug. `/build`
+  and `/review` say so, and `/review` now defines the four severities.
+- `session_start` has the list `notInAFeatureSet` for project owners and senior developers: approved features that
+  are in no feature set yet.
+- An update after analysis proposes the feature's confirmed schema changes again (Pending), so no other analysis
+  builds on a stale one. `/update-feature` says so, and `/analyze` says how to get the stale *Analysis* and *Design*
+  sections back from git history.
+- `session_start` has the list `criticalBugsOpen` for project owners.
+- `/pick-up-feature` reads the feature before it writes the file, so a feature sent back for clarification makes no
+  commits. `/fix-bug` creates a class for code no class covers, and says how to ask the reporter a question.
+- `get_design` shows a review that asked for changes as `ChangesRequested` (it showed `Rejected`).
+- The progress report gives the domain walkthrough a date also for a feature accepted without an approval.
+- `/pick-up-feature` commits the feature file; `/analyze` marks answers to open questions "Provisional:" as `/design`
+  does; `/build` records only the class entries the analysis and design did not record.
+- `claim_job` no longer sends the write-up again once the feature file is recorded, and for a bug it sends no
+  feature file fields (a bug has no feature file). Every skill now passes the job it expects.
+- `session_start` lists a fix to check once for a developer who reported the bug (under `yourBugsToVerify`, not also
+  under `bugWork`).
+- `add_class_entry` returns the entry's status (`proposed` or `active`). The `record_bug_verdict` notes are always
+  kept as a comment, also for `verified`.
+- `/build` and `/fix-bug` stage only the files of the change (never `git add -A`), and `/fix-bug` lets the agent read
+  the class knowledge itself for a small fix and says when the rule documents are still templates.
+- `/review` checks `get_build` first: it claims only a review that is pending, and says what to do when the project
+  does not require one. Evidence for code findings is a file and line or a commit.
+- `/design` records an answer to an unanswered open question as a decision whose reason starts with "Provisional:".
+  `/build` shows open questions and findings before completion, closes fixed findings, and keeps open questions as
+  pinned class notes, because the feature file leaves the repo at completion.
+- `/design` and `/build` tell the developer when `coding-rules.md` or `restrictions.md` is still the template, and
+  let the agent read the class knowledge itself when one or two small classes are touched.
+- `/pick-up-feature` says when open questions make a feature too vague (an answer would change what is built) and
+  when they go on into the analysis. `/features-list` says how to keep the stakeholder's words in a title when they
+  name a class with another word.
+- The server instructions and every skill tell the agent to correct the input and call again when a refusal is about
+  the input; only a rule that was not met means "do not retry".
+- The origin of classes from the domain model diagram is `FromDiagram` (it was `ImportedTable`). The server changes
+  stored classes when it upgrades the database.
+- The `/model` skill says where open questions go, what to do when the expert did not say what makes a thing unique,
+  and which `author` to give, and it pins the rules.
+
+## 0.14.0
+
+### Added
+- `fdd skills --update` brings a project's skill files and setup documents to the installed version. A file nobody
+  changed since it was installed is replaced; a file someone changed is kept, and the new version is written next to
+  it as `<file>.new` for merging. Setup documents you filled in are kept as they are.
+- `.fdd-templates.json` in the project root records a fingerprint of each installed file, so an update can tell an
+  untouched file from a changed one. Commit it with the skill files. Line endings changed by a git checkout do not
+  count as a change.
+- `CHANGELOG.md`.
+
+### Note
+- Projects set up before 0.14.0 have no record yet. Their changed skills are kept, with a `.new` copy next to each:
+  if you never edited a skill, replace it with its `.new`.
+
+## 0.13.0
+
+### Added
+- `/features-list` derives the features of each business activity from the overall model (FDD process 2), checks them
+  against existing and rejected features, and saves them as drafts in their feature sets.
+- `hand_over_draft`: the author or a project owner gives a draft to a stakeholder, who then completes and submits it.
+
+### Changed
+- Senior developers may create features (FDD's chief programmers write the features list). Each one is a draft until
+  the stakeholders approve it, as before.
+
+## 0.12.0
+
+### Added
+- `/model` builds the overall domain model with the domain experts for a new project (FDD process 1): a walkthrough
+  and a small model per subject area, merged into `docs/domain-model.md` and imported.
+- The domain model can group classes by subject area in Mermaid `namespace` blocks.
+- A test makes sure every Mermaid example in the skills imports without warnings.
+
+## 0.11.1
+
+### Changed
+- The progress report counts only approved features, as FDD's features list does. Drafts and features waiting for
+  approval are shown apart, as *proposed*. *Not started* now means nothing past the domain walkthrough.
+
+## 0.11.0
+
+### Added
+- FDD's progress report (`get_progress`, `/progress`): each feature is measured by FDD's six milestones with their
+  fixed weights (domain walkthrough 1%, design 40%, design inspection 3%, code 45%, code inspection 10%, promote to
+  build 1%), and the parking lot shows one box per feature set.
+- Feature sets and subject areas (FDD process 2): `create_feature_set`, `update_feature_set`, `place_features`,
+  `remove_feature_set`, and the `/features-list` skill.
+- Plan by feature (FDD process 3): each feature set gets a chief programmer and a planned month
+  (`plan_feature_set`); a set whose month is over and that is not finished shows as late.
+- `/plan` plans the feature sets; `/session-start` tells project owners about late sets; `/analyze` names a set for a
+  feature in none.
+
+## 0.10.0
+
+### Added
+- Jira (Cloud and Data Center) as an issue tracker, with status changes through the workflow's transitions.
+- The team server warns at every start when it serves plain HTTP that other computers can reach.
+
+### Changed
+- The team server guide makes HTTPS from the server itself (with a certificate) the main way; a reverse proxy is an
+  option.
+- `fdd join` names the real cause when the computer does not trust the server's certificate.
+
+## 0.9.0
+
+### Added
+- GitHub Issues as an issue tracker. Labels people add on GitHub are kept.
+- Limits on the team server: requests per person per minute (600 by default; 429 with Retry-After above it) and the
+  size of one request (4 MB by default). Both are settings.
+
+### Changed
+- A person's notification address and core-feature notices are kept per project (`MemberSettings`), so two projects
+  can use two Slack workspaces. Existing addresses are copied to each project the person is in.
+- An admin may set a shared person's address for their own project; name and email stay the person's own.
+- `fdd connection add --auth none` needs no encryption key.
+
+## 0.8.0
+
+### Added
+- PostgreSQL as a database for the team server, with its own migrations.
+
+### Changed
+- The database provider is the user's choice: `--db-provider sqlite|sqlserver|postgres` (or `FDD_DB_PROVIDER`). A
+  connection string without a provider is refused, never guessed.
+- The approvals check constraint uses quoted names, which every provider accepts.
+
+## 0.7.0
+
+### Added
+- SQL Server as a database for the team server: `--db` takes a connection string, and SQL Server keeps its own
+  migrations. `scripts/add-migration.ps1` adds a migration for every provider.
+- The Core and MCP tests run on a database server when `FDD_TEST_SQLSERVER` (and from 0.8.0 `FDD_TEST_POSTGRES`) is set.
+
+### Security
+- A connection string is never printed, and `fdd init` refuses one that holds a password, because `.mcp.json` is in
+  the repository.
+
+## 0.6.1
+
+### Security
+- An admin of one project could change a person who is also in another project on the same server. Now only that
+  person changes details the other projects see, and adding someone who exists links them as they are.
+- A test runs every tool against another project's data on one team server and checks that nothing is read or changed.
+
+## 0.6.0
+
+### Fixed
+- Two people acting on the same work item at once could both save from what they read (two required approvals that
+  left a feature waiting; two developers both told they hold a job). A work item now has a version; the second save
+  runs the command again on fresh data.
+- Queries that loaded several collections at once (rows multiplied) and one list taken without an order.
+
+### Changed
+- On SQLite, the server lets one save through at a time, which removed second-long stalls under load.
+
+### Added
+- The README.
+
+## 0.5.0
+
+### Added
+- Attachments: screenshots, mockups and logs kept in a folder or network share, with a description in the record
+  (`add_attachment`, `list_attachments`, `remove_attachment`, and the `/attach-file` skill).
+
+## 0.4.0
+
+### Added
+- Team mode: `fdd-mcp serve` runs one server over HTTP for a whole team; people sign in with personal access tokens
+  (`fdd server init`, `fdd token create|list|revoke`, `fdd join`).
+- The team server can run as a Windows service or a systemd unit; `docs/team-server.md` covers the setup.
+
+## 0.3.0 and earlier
+
+The first versions: the feature lifecycle from idea to completion (approval, analysis, criticism, planning, design,
+build, review), bugs, class owners and the domain model import, settings and presets, external sync with Azure
+DevOps, Slack notifications, the `fdd` CLI (`init`, `migrate`, `skills`, `connection`, `key`) and the skill files.

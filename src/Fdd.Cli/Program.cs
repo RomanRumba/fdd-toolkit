@@ -1,0 +1,107 @@
+﻿using Fdd.Cli;
+using Fdd.Cli.Commands;
+
+return await Cli.Run(args, CliEnvironment.Real(), CancellationToken.None);
+
+namespace Fdd.Cli
+{
+    internal static class Cli
+    {
+        private const string Usage =
+            """
+            fdd: setup, migrations and connections for the FDD Toolkit.
+            Everything else happens through the fdd MCP server, from your AI agent.
+
+            Commands:
+              init        Set up the toolkit for the project in this folder.
+              migrate     Upgrade the project's database to the current schema.
+              backup      Copy the project's SQLite database (safe while the server runs).
+              skills      Install skill files and setup documents this project is missing.
+              connection  Add, list or update connections to external systems (secrets stay out of the AI).
+              key         Create an encryption key for connection credentials.
+
+            Team mode:
+              join        Connect the project in this folder to a team server.
+              server      Set up a project on a team server (run on the server).
+              token       Create, list or revoke personal access tokens (run on the server).
+
+            Run fdd <command> --help for its options.
+            """;
+
+        /// <summary>The toolkit's version, from the package version set in Directory.Build.props.</summary>
+        public static string Version =>
+            typeof(Cli).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0]
+            ?? "unknown";
+
+        public static async Task<int> Run(string[] rawArgs, CliEnvironment env, CancellationToken ct)
+        {
+            var args = CliArgs.Parse(rawArgs);
+            if (args.Problems.Count > 0)
+            {
+                foreach (var problem in args.Problems)
+                    await env.Error.WriteLineAsync($"fdd: {problem}");
+                return 2;
+            }
+
+            switch (args.Command)
+            {
+                case null when args.Has("version"):
+                    await env.Out.WriteLineAsync(Version);
+                    return 0;
+                case "init" when args.Has("help"):
+                    await env.Out.WriteLineAsync(InitCommand.Help);
+                    return 0;
+                case "init":
+                    return await InitCommand.Run(args, env, ct);
+                case "migrate" when args.Has("help"):
+                    await env.Out.WriteLineAsync(MigrateCommand.Help);
+                    return 0;
+                case "migrate":
+                    return await MigrateCommand.Run(args, env, ct);
+                case "backup" when args.Has("help"):
+                    await env.Out.WriteLineAsync(BackupCommand.Help);
+                    return 0;
+                case "backup":
+                    return await BackupCommand.Run(args, env, ct);
+                case "skills" when args.Has("help"):
+                    await env.Out.WriteLineAsync(SkillsCommand.Help);
+                    return 0;
+                case "skills":
+                    return await SkillsCommand.Run(args, env, ct);
+                case "connection" when args.Has("help") || args.Action is null:
+                    await env.Out.WriteLineAsync(ConnectionCommand.Help);
+                    return args.Has("help") ? 0 : 2;
+                case "connection":
+                    return await ConnectionCommand.Run(args, args.Action, env, ct);
+                case "key" when args.Has("help"):
+                    await env.Out.WriteLineAsync(KeyCommand.Help);
+                    return 0;
+                case "key":
+                    return await KeyCommand.Run(env);
+                case "join" when args.Has("help"):
+                    await env.Out.WriteLineAsync(JoinCommand.Help);
+                    return 0;
+                case "join":
+                    return await JoinCommand.Run(args, env, ct);
+                case "server" when args.Has("help") || args.Action is null:
+                    await env.Out.WriteLineAsync(ServerCommand.Help);
+                    return args.Has("help") ? 0 : 2;
+                case "server":
+                    return await ServerCommand.Run(args, args.Action, env, ct);
+                case "token" when args.Has("help") || args.Action is null:
+                    await env.Out.WriteLineAsync(TokenCommand.Help);
+                    return args.Has("help") ? 0 : 2;
+                case "token":
+                    return await TokenCommand.Run(args, args.Action, env, ct);
+                case null or "help":
+                    await env.Out.WriteLineAsync(Usage);
+                    return args.Command is null && !args.Has("help") ? 2 : 0;
+                default:
+                    await env.Error.WriteLineAsync($"fdd: unknown command \"{args.Command}\".");
+                    await env.Error.WriteLineAsync(Usage);
+                    return 2;
+            }
+        }
+    }
+}

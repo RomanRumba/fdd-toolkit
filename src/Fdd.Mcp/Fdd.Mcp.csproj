@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fdd.Mcp</RootNamespace>
+    <AssemblyName>fdd-mcp</AssemblyName>
+
+    <!-- dotnet tool: dotnet tool install -g Fdd.Toolkit.Server -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>fdd-mcp</ToolCommandName>
+    <PackageId>Fdd.Toolkit.Server</PackageId>
+    <Description>FDD Toolkit: the fdd-mcp MCP server your AI agent talks to. Registered in a project by `fdd init`.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fdd.Core\Fdd.Core.csproj" />
+    <!-- The SQL Server and PostgreSQL migrations: loaded by name for the provider the user chose. -->
+    <ProjectReference Include="..\Fdd.Persistence.SqlServer\Fdd.Persistence.SqlServer.csproj" />
+    <ProjectReference Include="..\Fdd.Persistence.Postgres\Fdd.Persistence.Postgres.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fdd.Mcp.Tests" />
+    <InternalsVisibleTo Include="Fdd.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

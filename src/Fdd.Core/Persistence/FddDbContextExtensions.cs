@@ -1,0 +1,46 @@
+using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Settings;
+using Microsoft.EntityFrameworkCore;
+
+namespace Fdd.Core.Persistence;
+
+/// <summary>Small reads that many handlers need.</summary>
+internal static class FddDbContextExtensions
+{
+    /// <summary>
+    /// Loads a work item in the project for a change: its approvals and its newest document version
+    /// (enough to number a new version). Other children are appended without being loaded.
+    /// </summary>
+    public static Task<WorkItem?> LoadWorkItemForChangeAsync(this FddDbContext db, Guid id, Guid projectId, CancellationToken ct) =>
+        db.WorkItems
+            .AsSplitQuery() // one query per collection: rows do not multiply
+            .Include(w => w.Approvals)
+            .Include(w => w.Documents.OrderByDescending(d => d.Version).Take(1))
+            .SingleOrDefaultAsync(w => w.Id == id && w.ProjectId == projectId, ct);
+
+    /// <summary>For build, review and completion: approvals, tasks and the newest document version.</summary>
+    public static Task<WorkItem?> LoadWorkItemForBuildAsync(this FddDbContext db, Guid id, Guid projectId, CancellationToken ct) =>
+        db.WorkItems
+            .AsSplitQuery() // one query per collection: rows do not multiply
+            .Include(w => w.Approvals)
+            .Include(w => w.Tasks)
+            .Include(w => w.Documents.OrderByDescending(d => d.Version).Take(1))
+            .SingleOrDefaultAsync(w => w.Id == id && w.ProjectId == projectId, ct);
+
+    public static async Task<ProjectSettings> LoadSettingsAsync(this FddDbContext db, Guid projectId, CancellationToken ct)
+    {
+        var saved = await db.Settings.AsNoTracking()
+            .Where(s => s.ProjectId == projectId)
+            .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
+        return ProjectSettings.From(saved);
+    }
+
+    public static async Task<IReadOnlySet<Guid>> LoadRoleIdsAsync(this FddDbContext db, Guid personId, Guid projectId, CancellationToken ct)
+    {
+        var ids = await db.PersonRoles.AsNoTracking()
+            .Where(pr => pr.PersonId == personId && pr.ProjectId == projectId)
+            .Select(pr => pr.RoleId)
+            .ToListAsync(ct);
+        return ids.ToHashSet();
+    }
+}
