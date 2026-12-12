@@ -69,6 +69,9 @@ Corrections found by a test agent that used the toolkit on a small new project.
   off already). An existing solo project keeps its saved values: run `apply_preset` with `solo` again to get these.
 
 ### Changed
+- The agent writes in ASD-STE100 Simplified Technical English during FDD work, in its replies and in all text it
+  stores (features, analyses, designs, reviews, bug reports, comments), and keeps its replies short: what changed,
+  what waits and what to decide, without repeating tool results. The fdd server gives this rule; it is always on.
 - Progress leaves out an inspection the project does not do (design or code review off) and scales the other
   milestone weights to 100%. Without a code review, the code milestone counts when every build task is done or
   skipped; with one, code inspection counts when the review passes. Before, both counted only at completion, so a

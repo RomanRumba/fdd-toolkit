@@ -22,6 +22,13 @@ internal static class McpServerSetup
     private const string Instructions =
         """
         FDD Toolkit: the shared record of features, approvals and settings for this project.
+        Writing: during FDD work, write in ASD-STE100 Simplified Technical English. This applies to your replies and to
+        all text you store through these tools (features, analyses, designs, reviews, bug reports, comments). Use short
+        sentences, one instruction or fact in each, active voice and approved words. Keep the names of tools, commands,
+        files and code as they are.
+        Keep replies short: tell the user what changed, what waits for them and what they must decide. Do not repeat
+        tool results, do not recap what the user said, and do not list options they did not ask for. Use a table or a
+        short list in place of paragraphs where you can.
         Session start: when you answer the first message of a conversation, call session_start first, once, whatever the
         message asks. Tell the user in a few lines what is waiting for them (only the lists that are not empty, each
         item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then

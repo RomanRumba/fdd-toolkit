@@ -79,6 +79,9 @@ attachments, backups and upgrades.
 | What is waiting for me? Shown by itself with the first answer of each session; ask again any time | `/session-start` | everyone |
 | How far is the project, and what is late? | `/progress` | everyone |
 
+During FDD work the agent writes in ASD-STE100 Simplified Technical English, in its replies and in all text it stores,
+and keeps its replies short. The fdd server gives this rule to the agent.
+
 ### The FDD processes
 
 | FDD process | Where it happens |
