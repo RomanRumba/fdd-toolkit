@@ -27,6 +27,15 @@ public sealed class FeatureLifecycleToolTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _mcp.DisposeAsync();
 
     [Fact]
+    public void The_server_tells_the_agent_to_write_short_STE_replies_that_end_with_the_next_step()
+    {
+        var instructions = _mcp.Client.ServerInstructions;
+        Assert.NotNull(instructions);
+        Assert.Contains("ASD-STE100", instructions);
+        Assert.Contains("Next step: end every reply in FDD work with the next step", instructions);
+    }
+
+    [Fact]
     public async Task The_server_lists_its_tools_with_read_only_hints()
     {
         var tools = await _mcp.Client.ListToolsAsync(cancellationToken: Ct);

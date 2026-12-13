@@ -86,7 +86,9 @@ attachments, backups and upgrades.
 | How far is the project, and what is late? | `/progress` | everyone |
 
 During FDD work the agent writes in ASD-STE100 Simplified Technical English, in its replies and in all text it stores,
-and keeps its replies short. The fdd server gives this rule to the agent.
+and keeps its replies short. Each reply ends with the next step as the exact command to run (for example
+`Next: /design FDD-1a2b3c4d`); the Claude desktop app also shows it as a button. The fdd server gives these rules to
+the agent.
 
 ### The FDD processes
 

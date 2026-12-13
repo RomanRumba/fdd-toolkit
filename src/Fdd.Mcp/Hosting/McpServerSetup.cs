@@ -29,6 +29,11 @@ internal static class McpServerSetup
         Keep replies short: tell the user what changed, what waits for them and what they must decide. Do not repeat
         tool results, do not recap what the user said, and do not list options they did not ask for. Use a table or a
         short list in place of paragraphs where you can.
+        Next step: end every reply in FDD work with the next step, on its own last line, as the exact command to run,
+        for example "Next: /design FDD-1a2b3c4d" (use the work item's ref or id). When the next step is the user's
+        decision, ask one short question and give the command for each answer. When your client lets you offer the
+        next step as a button or a suggested reply, offer it there too. When nothing is left to do, say so. An agent
+        that works alone (/agent-work) skips this.
         Session start: when you answer the first message of a conversation, call session_start first, once, whatever the
         message asks. Tell the user in a few lines what is waiting for them (only the lists that are not empty, each
         item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then
