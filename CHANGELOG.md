@@ -103,6 +103,9 @@ Corrections found by a test agent that used the toolkit on a small new project.
   the project, the builder still cannot review their own code.
 
 ### Changed
+- **README for new users:** what the toolkit is and for whom, a short walkthrough of a session (setup, a feature,
+  analyze, design, build), the requirements, a quick start, a "what do I type" table by role, the main concepts (the
+  feature lifecycle, roles, presets, progress), and problems with their solutions.
 - **Next step:** the fdd server tells the agent to end every reply in FDD work with the next step, as the exact command
   to run (for example `Next: /design FDD-1a2b3c4d`), or one question with a command for each answer. Clients that
   can show a next-step button or a suggested reply show it there too. An agent that works alone skips this.

@@ -1,20 +1,121 @@
 # FDD Toolkit
 
-A toolkit for Feature-Driven Development with AI agents, in the style of Spec Kit. Stakeholders, project owners and
-developers work on one shared record of features, bugs, approvals and the domain model. The AI agent works from that
-record through an MCP server that enforces the project's rules, not from loose Markdown alone.
+Build software with an AI agent, one feature at a time, with a process that stays in control.
 
-- **Skills** (Markdown, one per command) tell the agent how to run each step: `/new-feature`, `/analyze`, `/build`...
-  They are installed into your repo and are yours to change.
-- **The `fdd` MCP server** holds the record and the rules: roles, approvals, the status flow, who may do what. A
-  refused tool call means a rule was not met.
-- **The `fdd` CLI** does what must not go through the agent: setup, migrations, connections with secrets, tokens.
+The FDD Toolkit adds Feature-Driven Development (FDD) to Claude Code. You tell the agent what you want in plain words.
+The agent interviews you, writes the feature down, analyzes it, designs it, builds it and checks it, and after each
+step it tells you the next step. A server keeps the record of every feature, bug, approval and decision, and it
+enforces the rules of your project: who approves, who reviews, and what an AI agent may do alone.
 
-Local mode keeps everything on your machine in SQLite. Team mode runs one server that everyone's agent talks to.
+It is for:
 
-## Install
+- **solo developers** who want the agent to work with a plan, not only from a prompt;
+- **teams** where stakeholders, project owners and developers share one record, each with their own role;
+- **projects with AI agents** that do the work alone, while humans keep the decisions.
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). From this repository:
+The toolkit has three parts:
+
+- **Skills**: one Markdown file for each command (`/new-feature`, `/analyze`, `/build` and more). They tell the agent
+  how to do each step. They are installed into your repository, and you can change them.
+- **The `fdd` MCP server**: the record and the rules. When the agent tries a step that a rule does not allow, the
+  server refuses it and gives the reason.
+- **The `fdd` CLI**: the setup and the tasks that must not go through the agent, such as secrets and tokens.
+
+## What it looks like
+
+This is a shortened session in a new project: a small web shop. The agent's replies are cut to the important lines.
+
+**1. Set up the project.** In the project folder:
+
+```powershell
+fdd init
+```
+
+Then open the folder in Claude Code and run `/setup-project`. The agent interviews you about the project, then about
+the architecture:
+
+> **You:** /setup-project
+>
+> **Agent:** The repository has no application code yet, so this is a new project.
+> What is the system, and who uses it?
+>
+> **You:** An online shop for a small bakery. Customers order bread for pickup. The owner manages products.
+>
+> ...
+>
+> **Agent:** For the code structure I recommend vertical slices: one folder for each use case, such as
+> `src/Features/Orders/PlaceOrder/`. Errors go to one global exception handler that returns ProblemDetails.
+> Input is validated in each slice before the handler runs.
+> Do you agree, or do you want to see other options?
+>
+> **You:** I agree.
+>
+> **Agent:** I saved `docs/coding-rules.md` and the decision record `docs/decisions/0001-vertical-slices.md`.
+> Next: the database overview.
+
+At the end, the agent offers a **walking skeleton** as the first feature: the folder structure, the error handling,
+one request from end to end, the tests and CI. All later features start on this base.
+
+**2. Write a feature.** You describe the idea. The agent asks a few questions at a time, and proposes answers that
+you can accept with "yes":
+
+> **You:** /new-feature customers can see the products and search them by name
+>
+> **Agent:** I created the draft "Browse and search the products" (FDD-3f2a91c0).
+> 1. What does the list show for each product? *(My suggestion: the name, the price and a picture.)*
+> 2. When nothing matches the search, what does the customer see? *(My suggestion: "No products found".)*
+>
+> **You:** yes to both
+>
+> **Agent:** Here is the full feature: the use case, the rules, what is out of scope, and how we know it works.
+> Next: `/pick-up-feature FDD-3f2a91c0`
+
+The feature is a short Markdown document. For example:
+
+```markdown
+## Use case
+1. The customer opens the shop. It shows every product with its name, price and picture.
+2. The customer types in the search box. It shows only the products whose name matches.
+3. When nothing matches, it shows "No products found".
+
+## How we know it works
+- Typing "rye" shows only the rye breads.
+- A search with no match shows "No products found".
+```
+
+**3. Analyze, design, build.** Each step ends with the next command. When you agree, you answer "yes":
+
+> **Agent:** I analyzed FDD-3f2a91c0: 6 requirements, the Product class, no schema change, difficulty low.
+> Next: `/design FDD-3f2a91c0`
+>
+> **You:** yes
+>
+> **Agent:** The design has 3 tasks: the search query, the product list page, and the end-to-end checks.
+> Next: `/build FDD-3f2a91c0`
+>
+> **You:** yes
+>
+> **Agent:** All 3 tasks are done, each in its own commit, and all tests pass. The code review passed.
+> Next: confirm completion.
+
+**4. See where you are.** Each new session starts with what waits for you. `/progress` shows how far each group of
+features is, and what is late.
+
+A small feature goes from idea to done in one session. You decide at each step, and the record keeps why each
+decision was made.
+
+## Requirements
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download), to install and run the toolkit.
+- [Claude Code](https://claude.com/claude-code): the desktop app or the `claude` command line tool.
+- [git](https://git-scm.com/), with your name and email set (`git config --global user.name` and `user.email`).
+  `fdd init` uses them for your person in the project.
+- No database server for one person: local mode uses a SQLite file. A team server can also use SQL Server or
+  PostgreSQL.
+
+## Quick start
+
+**1. Install the toolkit.** From this repository:
 
 ```powershell
 dotnet pack -c Release
@@ -22,32 +123,94 @@ dotnet tool install -g Fdd.Toolkit        --add-source artifacts
 dotnet tool install -g Fdd.Toolkit.Server --add-source artifacts
 ```
 
-This installs two commands: `fdd` (the CLI) and `fdd-mcp` (the MCP server). To upgrade, run `dotnet pack` again and
-use `dotnet tool update` with the same arguments. Then run `fdd skills --update` in each project, to bring its skill
-files to the new version. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+This installs two commands: `fdd` (the CLI) and `fdd-mcp` (the MCP server).
 
-## Start a project (solo)
-
-In your project's folder:
+**2. Set up your project.** In your project's folder:
 
 ```powershell
 fdd init
 ```
 
-`fdd init` creates the database (outside the repo, under `%LOCALAPPDATA%\fdd`), the project, you with every role, and
-the settings of the `solo` preset. It registers the server in `.mcp.json` and installs the skills into
-`.claude/skills/` and the setup documents into `docs/`. Run `fdd init --help` for the options, such as
-`--preset small-team`.
+`fdd init` creates the database (outside the repository, under `%LOCALAPPDATA%\fdd`), the project, and you with every
+role, with the settings of the `solo` preset. It registers the server in `.mcp.json`, installs the skills into
+`.claude/skills/`, and installs the setup documents into `docs/`. For a team process from the start, use
+`fdd init --preset small-team`. Run `fdd init --help` for all options.
 
-Then restart Claude Code in the folder, approve the `fdd` server, and run `/setup-project` before the first feature.
-It fills in the setup documents (project description, database overview, coding rules, restrictions, hosting), the
-domain model, people, rules and connections. For the architecture and coding rules it interviews you on a new project
-(structure such as vertical slices or clean architecture, the request pipeline with error handling and validation,
-data access, API, configuration, tests), or scans the code of an existing one and shows the rules it finds with
-example paths. When you are not sure, it searches online for current practice and shows options with sources; you
-decide. Important choices become decision records in `docs/decisions/`, which `/design`, `/build` and `/review` read.
-On a new project, the first feature it suggests is a walking skeleton: the structure, the pipeline, one request from
-end to end, the tool checks and CI.
+**3. Open the folder in Claude Code.** Approve the `fdd` server when Claude Code asks.
+
+**4. Run `/setup-project`.** Do this before the first feature. It fills in the setup documents: the project
+description, the coding rules, the database overview, the restrictions and the hosting. Then it sets up the domain
+model, the people, the rules and the connections.
+
+- On a **new project**, it interviews you about the architecture: the structure (such as vertical slices or clean
+  architecture), the request pipeline (error handling, validation, logging), data access, the API, configuration and
+  tests.
+- On an **existing project**, it reads the code and shows the rules that it finds, each with example paths. When the
+  code does one thing in two ways, it asks which way is the rule.
+- When you are not sure, it searches online for current practice and shows options with their sources. You decide.
+- Important choices become decision records in `docs/decisions/`. `/design`, `/build` and `/review` read them.
+
+**5. Start your first feature** with `/new-feature <your idea>`. On a new project, start with the walking skeleton.
+
+**To upgrade**, run `dotnet pack` again, then `dotnet tool update` with the same arguments, then `fdd skills --update`
+in each project. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+## What do I type?
+
+You do not need to know every command. Each new session starts with a list of what waits for you, and each reply
+ends with the next step. These are the commands that you start yourself:
+
+| You are | You want to | Type |
+|---|---|---|
+| Anyone | see what waits for you | `/session-start` (it also runs by itself at the start of each session) |
+| Anyone | see how far the project is | `/progress` |
+| Anyone | report a bug | `/new-bug` |
+| Stakeholder | add an idea | `/new-feature <the idea>` |
+| Stakeholder | change a feature that you submitted | `/update-feature <id>` |
+| Approver | approve or reject a feature | `/approve-feature <id>` |
+| Developer | take the next feature | `/pick-up-feature <id>`, then `/analyze`, `/design`, `/build` |
+| Developer | fix a bug | `/fix-bug <id>` |
+| Project owner | put features in order and plan them | `/features-list`, then `/plan` |
+| Anyone | change a feature that is complete | `/reopen-feature <id>` |
+
+## Main concepts
+
+**A feature** goes through these statuses. The server allows only these moves:
+
+```mermaid
+flowchart LR
+    Draft --> WaitingForApproval --> Accepted --> Analyzed --> InDesign --> InBuild --> InReview --> Completed
+    WaitingForApproval --> Rejected
+    Accepted --> NeedsClarification --> Accepted
+    Analyzed --> NeedsClarification
+    InReview -- changes requested --> InBuild
+    InBuild -- no code review --> Completed
+```
+
+A feature can be cancelled at any time before it is completed. Until its build starts, it can also be updated; an
+update sends it back for approval.
+
+With no approvals (the `solo` preset), a submitted feature is accepted at once. A change to a feature after its build
+starts is a new feature.
+
+**A bug** has its own, shorter flow: reported, assessed, fixed, then tested by the person who reported it.
+
+**Roles** say who may do what: stakeholder, project owner, CEO, developer, senior developer, sysadmin and DBA admin.
+In local mode you have all roles. Nobody approves or reviews their own work.
+
+**Presets** set how strict the process is:
+
+| Preset | For | Approvals per feature | Analysis confirmed | Design review | Code review | DBA sign-off on large schema changes |
+|---|---|---|---|---|---|---|
+| `solo` | one person | 0 | no | off | on, by a fresh agent that did not see the build | off |
+| `small-team` | a few people | 1 | yes | on | on, by another developer | on |
+| `company` | larger teams | 2 | yes | on | on, by another developer | on |
+
+You can change each rule later through the agent, for example "turn off the design review".
+
+**Progress** is measured as in FDD, by six milestones for each feature: domain walkthrough, design, design
+inspection, code, code inspection, and promote to build. `/progress` shows each group of features with its
+percentage, and which groups are late.
 
 ## Team mode
 
@@ -197,6 +360,43 @@ Every command takes `--help`.
   pass through the agent.
 - **Skill files and setup documents** are in the repository and are yours to change. `.fdd-templates.json` records
   what `fdd` installed, so `fdd skills --update` replaces only the files nobody changed. Commit both.
+
+## Problems and solutions
+
+**`fdd init` says "Your name is unknown" or "Your email is unknown".**
+git has no name or email for you. Set them one time, then run `fdd init` again:
+
+```powershell
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+```
+
+Or give them to this one command: `fdd init --name "Your Name" --email "you@example.com"`.
+
+**Claude Code does not show the `fdd` tools.**
+Start Claude Code in the folder that has `.mcp.json`, and approve the `fdd` server when it asks. Check that
+`fdd-mcp` is installed: `dotnet tool list -g`.
+
+**An upgrade says "Access to the path ... is denied".**
+A running Claude Code session uses `fdd-mcp`, so Windows locks its files. Close all sessions that use FDD, then
+install again. Start a new session after the upgrade: a session that runs keeps the old server.
+
+**The server refuses a step.**
+This is a rule of your project, not an error. The reason names the rule, for example "Someone other than the builder
+reviews the code". Do the step that the reason asks for, or ask the agent to change the rule (for example "turn off
+the design review"). A project owner, the CEO, a sysadmin or a DBA admin changes rules; agents cannot.
+
+**I want to change a feature that is already in build.**
+After the build starts, a change is a new feature. The agent offers to create it, linked to the first one. This keeps
+the record of what each build delivered.
+
+**My project needs a tool that is not installed, such as Node.js.**
+The agent tells you which tool is missing and the command to install it. Install it, then restart Claude Code, so
+that it sees the new tool.
+
+**I want to see a completed feature's document.**
+A completed feature's file leaves `docs/features/todo/` and its final version stays in the database. `/export-feature`
+writes it out again.
 
 ## Development
 
