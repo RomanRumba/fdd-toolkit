@@ -946,8 +946,9 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         var reviewState = CodeReviewState(settings);
         if (reviewState == WorkItems.CodeReviewState.NotRequired)
         {
-            if (Status != WorkItemStatus.InBuild)
-                return Error.Conflict($"Only a feature in build is completed; this one is {Status}.");
+            // In review: it was sent for review while the project still reviewed code, and the gate was turned off since.
+            if (Status is not (WorkItemStatus.InBuild or WorkItemStatus.InReview))
+                return Error.Conflict($"Only a feature in build or review is completed; this one is {Status}.");
             if (OpenTasks() is { Count: > 0 } open)
                 return Error.Invalid($"Finish or skip every task first. Open: {string.Join("; ", open.Select(t => $"{t.Order}. {t.Title}"))}.");
         }
@@ -991,7 +992,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     public bool IsReadyToConfirm(ProjectSettings settings) => CodeReviewState(settings) switch
     {
         Domain.WorkItems.CodeReviewState.Passed => Status == WorkItemStatus.InReview,
-        Domain.WorkItems.CodeReviewState.NotRequired => Status == WorkItemStatus.InBuild && _tasks.Count > 0
+        Domain.WorkItems.CodeReviewState.NotRequired => Status is WorkItemStatus.InBuild or WorkItemStatus.InReview && _tasks.Count > 0
             && _tasks.All(t => t.Status is WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped),
         _ => false,
     };

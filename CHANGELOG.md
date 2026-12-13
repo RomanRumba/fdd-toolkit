@@ -38,6 +38,9 @@ Corrections found by a test agent that used the toolkit on a small new project.
   past `--timeout` minutes (shorter than a claim) is stopped, its job released with a comment. A clean worktree is
   removed; a branch with commits stays for review; uncommitted changes stay in the worktree. Logs go to
   `<repository>.agents/logs/`. `/agent-work` takes the work item id the runner claimed.
+- **Fix:** a feature sent for review while code review was on could not be completed after the gate was turned off
+  (completion without review accepted only a feature in build). It now completes from review too, and `session_start`
+  lists it for its builder: "code review is off now: confirm completion".
 - **Agent visibility (phase 4):** `session_start` lists `agentsAtWork` for humans. New tool `agent_activity`: each
   agent's claims and recent status changes, the agent work that waits for a human to confirm completion, and the
   escalated builds; `/progress` shows it. New notification events `agent-work-ready` (an agent's build passed its code

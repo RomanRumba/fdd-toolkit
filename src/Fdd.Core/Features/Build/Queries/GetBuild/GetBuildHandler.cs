@@ -28,7 +28,7 @@ internal sealed class GetBuildHandler(FddDbContext db, ICurrentUser user) : IQue
         var done = tasks.Count(t => t.Status is WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped);
         var review = item.CodeReviewState(settings);
         var canComplete = review == CodeReviewState.NotRequired
-            ? item.Status == WorkItemStatus.InBuild && done == tasks.Count
+            ? item.Status is WorkItemStatus.InBuild or WorkItemStatus.InReview && done == tasks.Count
             : item.Status == WorkItemStatus.InReview && review == CodeReviewState.Passed;
 
         var changes = await SchemaChangeReader.Read(db,

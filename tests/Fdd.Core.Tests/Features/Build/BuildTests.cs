@@ -208,6 +208,20 @@ public sealed class BuildTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_feature_left_in_review_when_code_review_is_turned_off_can_still_be_completed()
+    {
+        var id = await Submitted("Apply a discount to an order"); // sent for review while the project reviews code
+        _host.ActAs(_owner);
+        await _host.Send(new ChangeSettingCommand(SettingKeys.CodeReviewBeforeCompletion, "false"));
+
+        _host.ActAs(_dev);
+        var start = await _host.Query(new ListSessionStartQuery());
+        Assert.Contains(start.BuildWork, w => w.Id == id && w.Note == "code review is off now: confirm completion");
+        Assert.True((await Build(id)).CanComplete);
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).IsSuccess);
+    }
+
+    [Fact]
     public async Task Ready_designs_and_my_builds_show_in_the_session_start_check()
     {
         var ready = await ReadyDesign("Print receipts");

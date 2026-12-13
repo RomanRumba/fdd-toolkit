@@ -212,6 +212,8 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                         : $"building: {tasksDone} of {w.Tasks.Count} tasks done"));
                 else if (w.Status == WorkItemStatus.InReview && review == CodeReviewState.Passed && w.SubmittedForReviewById == me)
                     buildWork.Add(new WaitingItem(w.Id, w.Title, "review passed: confirm completion"));
+                else if (w.Status == WorkItemStatus.InReview && review == CodeReviewState.NotRequired && mine)
+                    buildWork.Add(new WaitingItem(w.Id, w.Title, "code review is off now: confirm completion"));
                 else if (w.Status == WorkItemStatus.InReview && review == CodeReviewState.Pending
                     && (w.SubmittedForReviewById != me || onlyDeveloper) && !(w.IsClaimedAt(now) && w.ClaimedById != me))
                     codeReviews.Add(new WaitingItem(w.Id, w.Title, w.SubmittedForReviewById == me
