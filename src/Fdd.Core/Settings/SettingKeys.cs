@@ -19,6 +19,22 @@ public static class SettingKeys
     public const string CoreLowCutoff = "core.low-cutoff";
     public const string ClaimHours = "queue.claim-hours";
 
+    // What AI agents (people of kind agent) may do on their own. Two things they never do, whatever is set here:
+    // add a new feature, and confirm that a feature is complete.
+    public const string AgentsEnabled = "agents.enabled";
+    public const string AgentsApproveFeature = "agents.approve-feature";
+    public const string AgentsClarifyFeature = "agents.clarify-feature";
+    public const string AgentsAnalyze = "agents.analyze";
+    public const string AgentsConfirmAnalysis = "agents.confirm-analysis";
+    public const string AgentsPlan = "agents.plan";
+    public const string AgentsDesign = "agents.design";
+    public const string AgentsDesignReview = "agents.design-review";
+    public const string AgentsBuild = "agents.build";
+    public const string AgentsCodeReview = "agents.code-review";
+    public const string AgentsBugs = "agents.bugs";
+    public const string AgentsSchema = "agents.schema";
+    public const string AgentsMaxReviewRounds = "agents.max-review-rounds";
+
     /// <summary>Every known key, its kind, and its value when nothing has been saved.</summary>
     public static readonly IReadOnlyDictionary<string, SettingDefinition> Definitions =
         new Dictionary<string, SettingDefinition>
@@ -36,7 +52,39 @@ public static class SettingKeys
             [CoreLowCutoff] = new(SettingKind.Fraction, "0.2"),
             // How long a developer's claim on an AI job lasts before someone else may take it.
             [ClaimHours] = new(SettingKind.Integer, "4", Min: 1, Max: 72),
+            // The kill switch: false refuses every change an agent asks for.
+            [AgentsEnabled] = new(SettingKind.Boolean, "true"),
+            // Steps that decide what is built or accepted start with a human; the technical work starts with agents.
+            [AgentsApproveFeature] = new(SettingKind.Boolean, "false"),
+            [AgentsClarifyFeature] = new(SettingKind.Boolean, "false"),
+            [AgentsAnalyze] = new(SettingKind.Boolean, "true"),
+            [AgentsConfirmAnalysis] = new(SettingKind.Boolean, "false"),
+            [AgentsPlan] = new(SettingKind.Boolean, "true"),
+            [AgentsDesign] = new(SettingKind.Boolean, "true"),
+            [AgentsDesignReview] = new(SettingKind.Boolean, "true"),
+            [AgentsBuild] = new(SettingKind.Boolean, "true"),
+            [AgentsCodeReview] = new(SettingKind.Boolean, "true"),
+            [AgentsBugs] = new(SettingKind.Boolean, "true"),
+            [AgentsSchema] = new(SettingKind.Boolean, "false"),
+            // After this many code reviews that asked for changes, agents stop building the feature: a human takes it.
+            [AgentsMaxReviewRounds] = new(SettingKind.Integer, "3", Min: 1, Max: 20),
         };
+
+    /// <summary>What each agent setting allows, for refusals and for the agent itself.</summary>
+    public static readonly IReadOnlyDictionary<string, string> AgentSteps = new Dictionary<string, string>
+    {
+        [AgentsApproveFeature] = "approve or reject features",
+        [AgentsClarifyFeature] = "answer questions about a feature and change it",
+        [AgentsAnalyze] = "analyze and criticize features",
+        [AgentsConfirmAnalysis] = "confirm an analysis and decide whether it touches the core system",
+        [AgentsPlan] = "set priorities and plan feature sets",
+        [AgentsDesign] = "design features",
+        [AgentsDesignReview] = "review designs",
+        [AgentsBuild] = "build features",
+        [AgentsCodeReview] = "review code",
+        [AgentsBugs] = "report, assess, fix and verify bugs",
+        [AgentsSchema] = "mark schema changes applied, including the DBA sign-off",
+    };
 }
 
 public enum SettingKind

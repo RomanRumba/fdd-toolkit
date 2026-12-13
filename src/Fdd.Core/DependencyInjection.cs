@@ -32,9 +32,11 @@ public static class DependencyInjection
             options.AddInterceptors(sp.GetRequiredService<WriteGate>());
         });
         services.TryAddScoped<IDispatcher, Dispatcher>();
+        services.AddScoped<Security.AgentGuard>();
 
         // Order matters: outermost first.
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuthorizationBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AgentPolicyBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(OutboxBehavior<,>));

@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
@@ -10,6 +11,7 @@ namespace Fdd.Core.Features.Bugs.Commands.AssessBug;
 /// any schema changes the fix needs, and the core likelihood with reasons. Moves the bug to fixing. Developers only.
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsBugs)]
 public sealed record AssessBugCommand(
     Guid WorkItemId,
     string Cause,

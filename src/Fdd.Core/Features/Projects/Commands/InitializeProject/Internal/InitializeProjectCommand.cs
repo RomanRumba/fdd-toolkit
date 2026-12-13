@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 
 namespace Fdd.Core.Features.Projects.Commands.InitializeProject;
@@ -7,6 +8,7 @@ namespace Fdd.Core.Features.Projects.Commands.InitializeProject;
 /// and the settings from a preset. It needs no role because nobody holds one yet, so it is offered only
 /// by the CLI and never as an MCP tool.
 /// </summary>
+[HumanOnly("agents do not change settings, people, roles or connections, so they cannot give themselves more rights.")]
 public sealed record InitializeProjectCommand(
     string ProjectName,
     string PersonName,

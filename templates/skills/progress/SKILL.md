@@ -41,6 +41,8 @@ Call `get_progress` (with `featureSetId` for one set; it then lists that set's f
    area. Leave out the chief programmer and month where the set has none.
 3. **What needs attention**, in a few lines: late sets, and sets with no chief programmer or planned month (suggest
    `/plan`). Features in "(no feature set)" are worth grouping with `/features-list`.
+4. **AI agents**, only when the project has agents: call `agent_activity`. One line per agent with what it works on
+   now, then the features that wait for a human to confirm completion and the builds agents failed too often.
 
 ## 2. A closer look
 

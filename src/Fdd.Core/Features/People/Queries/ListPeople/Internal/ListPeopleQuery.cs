@@ -10,6 +10,6 @@ public sealed record ListPeopleQuery : IQuery<PeopleList>;
 
 public sealed record PeopleList(IReadOnlyList<PersonSummary> People, IReadOnlyList<RoleSummary> Roles);
 
-public sealed record PersonSummary(Guid Id, string Name, string Email, IReadOnlyList<string> Roles, bool IsYou);
+public sealed record PersonSummary(Guid Id, string Name, string Email, IReadOnlyList<string> Roles, bool IsYou, bool IsAgent = false);
 
 public sealed record RoleSummary(Guid Id, string Name);

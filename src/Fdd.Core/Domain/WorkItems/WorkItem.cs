@@ -314,11 +314,15 @@ public sealed class WorkItem : AggregateRoot, IVersioned
 
     public bool IsClaimedAt(DateTime now) => ClaimedById is not null && ClaimExpiresAt > now;
 
+    private const string BuilderReviewDenied =
+        "Someone other than the builder reviews the code. The builder's own fresh agent may review it only when no other developer is in the project.";
+
     /// <summary>
     /// Claims the queued job so no other developer runs it at the same time. A claim expires, so a job
-    /// is never stuck; the claimant can renew theirs by claiming again.
+    /// is never stuck; the claimant can renew theirs by claiming again. The builder may claim the review of their own
+    /// code only when <paramref name="builderMayReview"/>: nobody else in the project can review it.
     /// </summary>
-    public Result Claim(Guid by, DateTime now, ProjectSettings settings)
+    public Result Claim(Guid by, DateTime now, ProjectSettings settings, bool builderMayReview = false)
     {
         if (QueuedJob(settings) is null)
             return Error.Conflict(IsWaitingForReporter
@@ -329,8 +333,8 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         var duration = settings.ClaimDuration;
         if (IsClaimedAt(now) && ClaimedById != by)
             return Error.Conflict(Invariant($"Another developer claimed this until {ClaimExpiresAt:yyyy-MM-dd HH:mm} UTC."));
-        if (QueuedJob(settings) == ReviewJob && by == SubmittedForReviewById)
-            return Error.Denied("Someone other than the builder reviews the code.");
+        if (QueuedJob(settings) == ReviewJob && by == SubmittedForReviewById && !builderMayReview)
+            return Error.Denied(BuilderReviewDenied);
 
         // Claiming a reported bug, or one whose fix was not good enough, starts (again) its assessment.
         if (Status is WorkItemStatus.Reported or WorkItemStatus.Partial or WorkItemStatus.Failed)
@@ -907,18 +911,20 @@ public sealed class WorkItem : AggregateRoot, IVersioned
 
     /// <summary>
     /// Records the verdict of /review: pass, or changes requested (with a reason), which sends the feature back to build.
-    /// The findings themselves are recorded as comments. The builder does not review their own code when self-approval
-    /// is blocked. Needs approvals loaded.
+    /// The findings themselves are recorded as comments. The builder does not review their own code, except when
+    /// <paramref name="builderMayReview"/>: nobody else in the project can review it, so a fresh agent does it for them.
+    /// Needs approvals loaded.
     /// </summary>
-    public Result RecordReviewVerdict(Guid reviewer, bool passed, string? reason, ProjectSettings settings, DateTime now)
+    public Result RecordReviewVerdict(Guid reviewer, bool passed, string? reason, ProjectSettings settings, DateTime now,
+        bool builderMayReview = false)
     {
         if (Status != WorkItemStatus.InReview)
             return Error.Conflict($"There is no code to review; the feature is {Status}.");
         var review = LatestCodeReview();
         if (review is null || review.Decision != ApprovalDecision.Pending)
             return Error.Conflict("This submission was already reviewed.");
-        if (reviewer == SubmittedForReviewById)
-            return Error.Denied("Someone other than the builder reviews the code.");
+        if (reviewer == SubmittedForReviewById && !builderMayReview)
+            return Error.Denied(BuilderReviewDenied);
         if (!passed && string.IsNullOrWhiteSpace(reason))
             return Error.Invalid("Say what must change.");
 
@@ -967,6 +973,28 @@ public sealed class WorkItem : AggregateRoot, IVersioned
 
     private List<WorkItemTask> OpenTasks() =>
         _tasks.Where(t => t.Status is not (WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped)).OrderBy(t => t.Order).ToList();
+
+    /// <summary>How many code reviews asked for changes, over all rounds. Needs approvals loaded.</summary>
+    public int RejectedCodeReviews =>
+        _approvals.Count(a => a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected);
+
+    /// <summary>
+    /// Agents failed the code review too often: the build goes to a human, and agents no longer claim it.
+    /// Needs approvals loaded.
+    /// </summary>
+    public bool IsEscalatedFromAgents(ProjectSettings settings) => RejectedCodeReviews >= settings.AgentsMaxReviewRounds;
+
+    /// <summary>
+    /// The build is done and nothing else stands before completion: the review passed, or no review is needed and every
+    /// task is done. Needs approvals and tasks loaded.
+    /// </summary>
+    public bool IsReadyToConfirm(ProjectSettings settings) => CodeReviewState(settings) switch
+    {
+        Domain.WorkItems.CodeReviewState.Passed => Status == WorkItemStatus.InReview,
+        Domain.WorkItems.CodeReviewState.NotRequired => Status == WorkItemStatus.InBuild && _tasks.Count > 0
+            && _tasks.All(t => t.Status is WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped),
+        _ => false,
+    };
 
     private WorkItemApproval? LatestCodeReview() =>
         SubmittedForReviewAt is null ? null

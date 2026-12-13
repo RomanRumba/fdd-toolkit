@@ -1,12 +1,16 @@
 using System.Text.RegularExpressions;
 using Fdd.Core.Abstractions;
+using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Persistence;
+using Fdd.Core.Security;
+using Fdd.Core.Settings;
 
 namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 
-internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user, TimeProvider clock)
+internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user, TimeProvider clock, AgentGuard guard)
     : ICommandHandler<ClaimJobCommand, Result<ClaimedJob>>
 {
+
     public async Task<Result<ClaimedJob>> Handle(ClaimJobCommand command, CancellationToken ct)
     {
         var item = await db.LoadWorkItemForChangeAsync(command.WorkItemId, user.ProjectId, ct);
@@ -22,7 +26,16 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
                 : $"The waiting job is '{job}', not '{expected}'. Nothing was claimed.");
         }
 
-        var claimed = item.Claim(user.PersonId, clock.GetUtcNow().UtcDateTime, settings);
+        // An agent claims only the jobs the project lets agents do; the job then waits for a human.
+        if (job is not null && await guard.CheckAsync(AgentGuard.StepForJob(job), ct) is { } refused)
+            return refused;
+        if (job == WorkItem.BuildJob && item.IsEscalatedFromAgents(settings) && await guard.IsAgentAsync(ct))
+            return Error.Denied(AgentGuard.EscalatedMessage(item.RejectedCodeReviews));
+
+        // The builder reviews their own code (through a fresh agent) only when no other developer could.
+        var builderMayReview = job == Domain.WorkItems.WorkItem.ReviewJob && item.SubmittedForReviewById == user.PersonId
+            && await db.IsOnlyDeveloperAsync(user.PersonId, user.ProjectId, ct);
+        var claimed = item.Claim(user.PersonId, clock.GetUtcNow().UtcDateTime, settings, builderMayReview);
         if (!claimed.IsSuccess)
             return claimed.Error;
 

@@ -13,6 +13,8 @@ internal sealed class PersonConfiguration : EntityConfiguration<Person>
         b.Property(p => p.Name).HasMaxLength(Lengths.Name).IsRequired();
         b.Property(p => p.Email).HasMaxLength(Lengths.Email).IsRequired();
         b.Property(p => p.ExternalIdentity).HasMaxLength(Lengths.Name);
+        b.Property(p => p.Kind).HasDefaultValue(PersonKind.Human).HasSentinel(PersonKind.Human);
+        b.Ignore(p => p.IsAgent);
         b.HasIndex(p => p.Email).IsUnique();
         b.HasIndex(p => p.ExternalIdentity);
     }

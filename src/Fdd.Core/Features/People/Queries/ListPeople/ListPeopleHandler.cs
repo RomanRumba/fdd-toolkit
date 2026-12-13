@@ -18,15 +18,16 @@ internal sealed class ListPeopleHandler(FddDbContext db, ICurrentUser user) : IQ
                 from pr in db.PersonRoles.AsNoTracking()
                 join p in db.People.AsNoTracking() on pr.PersonId equals p.Id
                 where pr.ProjectId == user.ProjectId
-                select new { p.Id, p.Name, p.Email, pr.RoleId })
+                select new { p.Id, p.Name, p.Email, p.Kind, pr.RoleId })
             .ToListAsync(ct);
 
         var people = memberships
-            .GroupBy(m => (m.Id, m.Name, m.Email))
+            .GroupBy(m => (m.Id, m.Name, m.Email, m.Kind))
             .Select(g => new PersonSummary(
                 g.Key.Id, g.Key.Name, g.Key.Email,
                 g.Select(m => roleNames[m.RoleId]).Order().ToList(),
-                IsYou: g.Key.Id == user.PersonId))
+                IsYou: g.Key.Id == user.PersonId,
+                IsAgent: g.Key.Kind == Domain.People.PersonKind.Agent))
             .OrderBy(p => p.Name)
             .ToList();
 

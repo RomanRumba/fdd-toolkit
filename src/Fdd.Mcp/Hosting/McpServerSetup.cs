@@ -33,9 +33,11 @@ internal static class McpServerSetup
         message asks. Tell the user in a few lines what is waiting for them (only the lists that are not empty, each
         item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then
         answer the message. Do not call it again unless the user asks what is waiting. A subagent with a given task
-        skips this.
+        skips this, and so does an agent that works alone (/agent-work).
         Every tool acts as the person this server knows you as; list_people shows who that is (isYou)
-        and gives the ids needed to name approvers, by person or by role.
+        and gives the ids needed to name approvers, by person or by role. When that person is an agent (isAgent), no
+        human is in the conversation: follow the agent-work skill. Agents never add features or confirm completion,
+        and the agents.* settings limit the other steps.
         The server enforces the rules (roles, allowed status changes, approvals). Every refusal says why:
         - When it is about the input (a missing or wrong argument, text too long, an unknown value), correct the
           input and call again.

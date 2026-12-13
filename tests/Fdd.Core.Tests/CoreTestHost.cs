@@ -77,9 +77,14 @@ internal sealed class CoreTestHost : IAsyncDisposable
     }
 
     /// <summary>Adds a person holding the given roles in the project.</summary>
-    public async Task<Guid> AddPerson(string name, params string[] roles)
+    public Task<Guid> AddPerson(string name, params string[] roles) => AddPerson(name, PersonKind.Human, roles);
+
+    /// <summary>Adds an AI agent holding the given roles in the project.</summary>
+    public Task<Guid> AddAgent(string name, params string[] roles) => AddPerson(name, PersonKind.Agent, roles);
+
+    private async Task<Guid> AddPerson(string name, PersonKind kind, string[] roles)
     {
-        var person = new Person(name, $"{name.Replace(' ', '.').ToLowerInvariant()}@example.test");
+        var person = new Person(name, $"{name.Replace(' ', '.').ToLowerInvariant()}@example.test", kind);
         await Db(async db =>
         {
             db.People.Add(person);

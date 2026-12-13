@@ -46,7 +46,7 @@ public sealed class InitCommandTests : IDisposable
         var settings = await Settings(db, projectId);
         Assert.Equal(0, settings.MinimumApprovals);
         Assert.False(settings.DesignReviewBeforeBuild);
-        Assert.False(settings.CodeReviewBeforeCompletion);
+        Assert.True(settings.CodeReviewBeforeCompletion); // by the builder's fresh agent
         Assert.Equal(Presets.All[Presets.Solo].Count, await db.SettingsHistory.CountAsync(Ct));
     }
 

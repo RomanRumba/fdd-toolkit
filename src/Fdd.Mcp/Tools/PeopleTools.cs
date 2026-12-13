@@ -4,6 +4,7 @@ using Fdd.Core.Features.People.Commands.AddPerson;
 using Fdd.Core.Features.People.Commands.AssignRole;
 using Fdd.Core.Features.People.Commands.RemoveRole;
 using Fdd.Core.Features.People.Commands.UpdatePerson;
+using Fdd.Core.Features.People.Queries.GetAgentActivity;
 using Fdd.Core.Features.People.Queries.ListPeople;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -20,20 +21,32 @@ public sealed class PeopleTools(IDispatcher dispatcher)
     public async Task<CallToolResult> ListPeople(CancellationToken ct = default) =>
         ToolResults.Ok(await dispatcher.Query(new ListPeopleQuery(), ct));
 
+    [McpServerTool(Name = "agent_activity", Title = "What the AI agents do", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "The project's AI agents: what each works on now (its claims), the status changes it made in the last days, " +
+        "the features agents built that wait for a human to confirm completion, and the builds agents failed too often, " +
+        "which a human takes over. Empty when the project has no agents.")]
+    public async Task<CallToolResult> AgentActivity(
+        [Description("How many days back to list each agent's steps, 1 to 90. Default 7.")] int days = 7,
+        CancellationToken ct = default) =>
+        ToolResults.Ok(await dispatcher.Query(new GetAgentActivityQuery(days), ct));
+
     [McpServerTool(Name = "add_person", Title = "Add a person to the project")]
     [Description(
         "Adds a person with their roles: stakeholder, ceo, developer, senior-developer, sysadmin, dba-admin, " +
         "project-owner. Optionally their notification address in this project (for Slack, their member id). On a team " +
         "server, someone whose email is already known (from another project) is linked with the name they have. " +
-        "Admins, the CEO and project owners. Returns the updated list of people.")]
+        "Admins, the CEO and project owners. Set agent for an AI agent that works on its own: it never adds features or " +
+        "confirms completion, and the agents.* settings say which other steps it may do. Returns the updated list of people.")]
     public async Task<CallToolResult> AddPerson(
         [Description("Their name.")] string name,
-        [Description("Their email.")] string email,
+        [Description("Their email. An agent needs one of its own, such as builder-1@agents.local.")] string email,
         [Description("Their roles in this project.")] string[] roles,
         [Description("Their address on the notification channel, e.g. a Slack member id like U012AB3CD.")] string? notificationAddress = null,
+        [Description("True for an AI agent that works on its own.")] bool agent = false,
         CancellationToken ct = default)
     {
-        var added = await dispatcher.Send(new AddPersonCommand(name, email, roles ?? [], notificationAddress), ct);
+        var added = await dispatcher.Send(new AddPersonCommand(name, email, roles ?? [], notificationAddress, agent), ct);
         return added.IsSuccess ? ToolResults.Ok(await dispatcher.Query(new ListPeopleQuery(), ct)) : ToolResults.Fail(added.Error);
     }
 

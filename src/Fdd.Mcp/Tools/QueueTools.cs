@@ -3,6 +3,7 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.RecordFeatureFile;
 using Fdd.Core.Features.WorkItems.Commands.ReleaseJob;
+using Fdd.Core.Features.WorkItems.Queries.FindNextJob;
 using Fdd.Core.Features.WorkItems.Queries.GetWorkItem;
 using Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
 using ModelContextProtocol.Protocol;
@@ -21,6 +22,29 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "bug work for their roles, each with a note. Tell the user in a few lines, then answer their message.")]
     public async Task<CallToolResult> SessionStart(CancellationToken ct = default) =>
         ToolResults.Ok(await dispatcher.Query(new ListSessionStartQuery(), ct));
+
+    [McpServerTool(Name = "next_job", Title = "Take the next job from the AI queue")]
+    [Description(
+        "Finds the most urgent job you may do and claims it: first a job you already claim, then code reviews, bug " +
+        "fixes, builds, bug assessments, designs and analyses. An agent gets only the steps the project allows agents. " +
+        "Returns the claim and the skill that does the job (for example 'build': follow /build with the work item id), " +
+        "or job null when nothing waits for you. Used by an agent that works alone (the agent-work skill). Developers only.")]
+    public async Task<CallToolResult> NextJob(CancellationToken ct = default)
+    {
+        var next = await dispatcher.Query(new FindNextJobQuery(), ct);
+        Error? firstRefusal = null;
+        foreach (var job in next.Jobs)
+        {
+            // Another agent can take the same job between the look and the claim: then try the next one.
+            var claimed = await dispatcher.Send(new ClaimJobCommand(job.WorkItemId, job.Job), ct);
+            if (claimed.IsSuccess)
+                return ToolResults.Ok(new { job.WorkItemId, job.Title, job.Job, job.Skill, Claim = claimed.Value });
+            firstRefusal ??= claimed.Error;
+        }
+        return firstRefusal is not null
+            ? ToolResults.Fail(firstRefusal)
+            : ToolResults.Ok(new { Job = (string?)null, Message = "No job waits for you. Stop." });
+    }
 
     [McpServerTool(Name = "claim_job", Title = "Claim a job from the AI queue")]
     [Description(

@@ -18,7 +18,9 @@ The feature: $ARGUMENTS
 If no id was given, call `session_start` and offer the items under *codeReviewsWaiting*. Call `get_build` and
 look at `review`:
 
-- `Pending`: call `claim_job` with the id and `job: "review"`. Nobody reviews their own code.
+- `Pending`: call `claim_job` with the id and `job: "review"`. Nobody reviews their own code. The one exception is
+  `reviewByFreshAgent: true` (no other developer in the project): then the builder's fresh agent does the review,
+  but never the conversation that did the build.
 - `NotRequired`: this project does not review code before completion. Tell the developer. If they still want a
   review, do it without a claim: record findings (step 5), but no verdict, which only a required review has.
 - `NotRequested`: the builder has not submitted the code yet (`/build` does that). Stop and say so.

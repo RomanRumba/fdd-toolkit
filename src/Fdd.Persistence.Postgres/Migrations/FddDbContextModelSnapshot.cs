@@ -483,6 +483,13 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Human");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

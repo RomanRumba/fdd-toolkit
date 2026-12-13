@@ -40,6 +40,11 @@ public sealed class ProjectSettings
 
     public string this[string key] => _values[key];
 
+    /// <summary>Whether agents may do the step that this agent setting (agents.*) controls.</summary>
+    public bool AgentsMay(string agentStepKey) => Bool(agentStepKey);
+
+    public int AgentsMaxReviewRounds => Int(SettingKeys.AgentsMaxReviewRounds);
+
     private bool Bool(string key) => _values[key] == "true";
 
     private int Int(string key) => int.Parse(_values[key], CultureInfo.InvariantCulture);

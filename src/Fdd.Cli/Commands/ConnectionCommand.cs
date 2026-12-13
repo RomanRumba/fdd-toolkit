@@ -58,7 +58,7 @@ internal static class ConnectionCommand
     }
 
     /// <summary>Local mode: the database, project and person from the folder's .mcp.json.</summary>
-    private static ((DatabaseSettings, Guid, Guid)? Target, string? Problem) Local(CliArgs args, CliEnvironment env)
+    internal static ((DatabaseSettings, Guid, Guid)? Target, string? Problem) Local(CliArgs args, CliEnvironment env)
     {
         var mcp = new McpJsonFile(Path.GetFullPath(args["dir"] ?? env.CurrentDirectory));
         if (mcp.ReadFddUrl() is { } url)

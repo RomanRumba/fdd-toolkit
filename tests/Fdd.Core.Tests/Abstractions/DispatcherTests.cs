@@ -53,13 +53,23 @@ public sealed class DispatcherTests
 
     private static ServiceProvider BuildServices(List<string> log, Action<IServiceCollection> configure)
     {
+        // The agent check reads the caller from People, so every scope shares one in-memory database with tables.
+        // The open connection keeps it alive, and goes away with the provider.
+        var connectionString = $"Data Source=dispatcher-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        var keepAlive = new Microsoft.Data.Sqlite.SqliteConnection(connectionString);
+        keepAlive.Open();
+
         var services = new ServiceCollection();
-        services.AddFddCore(o => o.UseSqlite("Data Source=:memory:"));
+        services.AddSingleton(keepAlive);
+        services.AddFddCore(o => o.UseSqlite(connectionString));
         services.AddSingleton<ICurrentUser>(new TestUser());
         services.AddFddHandlers(typeof(DispatcherTests).Assembly);
         services.AddSingleton(log);
         configure(services);
-        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using (var scope = provider.CreateScope())
+            scope.ServiceProvider.GetRequiredService<Fdd.Core.Persistence.FddDbContext>().Database.EnsureCreated();
+        return provider;
     }
 
     public sealed record Ping(string Message) : ICommand<Result<string>>;

@@ -15,8 +15,13 @@ internal sealed record CliEnvironment(
     Action<IServiceCollection>? ConfigureServices = null,
     Func<string, string?>? PathLookup = null,
     Func<string, string?>? EnvironmentVariable = null,
-    Func<HttpMessageHandler>? HttpHandler = null)
+    Func<HttpMessageHandler>? HttpHandler = null,
+    Func<AgentSession, CancellationToken, Task<int?>>? AgentSessionRunner = null)
 {
+    /// <summary>Runs one agent session to its end: its exit code, or null when it ran out of time and was stopped.</summary>
+    public Task<int?> RunAgentSession(AgentSession session, CancellationToken ct) =>
+        AgentSessionRunner is { } runner ? runner(session, ct) : AgentProcess.Run(session, this, ct);
+
     /// <summary>The full path of a command on the PATH (such as an installed dotnet tool), or null.</summary>
     public string? FindOnPath(string command) => (PathLookup ?? SearchPath)(command);
 

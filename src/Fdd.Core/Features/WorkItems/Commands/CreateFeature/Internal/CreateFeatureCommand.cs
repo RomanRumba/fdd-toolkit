@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 
@@ -11,4 +12,5 @@ namespace Fdd.Core.Features.WorkItems.Commands.CreateFeature;
 /// model (/features-list). Such a feature is a draft like any other, and the stakeholders still approve it.
 /// </summary>
 [RequiresRole(BuiltInRoles.Stakeholder, BuiltInRoles.ProjectOwner, BuiltInRoles.SeniorDeveloper)]
+[HumanOnly("agents never add new features.")]
 public sealed record CreateFeatureCommand(string Title, string Description, Guid? RelatedFeatureId = null) : ICommand<Result<Guid>>;

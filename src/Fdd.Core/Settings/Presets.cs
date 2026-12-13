@@ -15,14 +15,15 @@ public static class Presets
     public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> All =
         new Dictionary<string, IReadOnlyDictionary<string, string>>
         {
-            // One person holds every role: nobody else could approve or review, so no step asks them to check their own work.
+            // One person holds every role: nobody else could approve, so no step asks them to approve their own work.
+            // The code is still reviewed: a fresh agent, which did not see the build, reviews it for them.
             [Solo] = new Dictionary<string, string>
             {
                 [MinimumApprovals] = "0",
                 [DesignReviewBeforeBuild] = "false",
                 [ConfirmAnalysisResults] = "false",
                 [DbaSignOffOnLargeSchemaChanges] = "false",
-                [CodeReviewBeforeCompletion] = "false",
+                [CodeReviewBeforeCompletion] = "true",
             },
             [SmallTeam] = new Dictionary<string, string>
             {

@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
@@ -11,6 +12,7 @@ namespace Fdd.Core.Features.Design.Commands.SaveDesign;
 /// the analysis proposed); when null, the analysis's changes stay. The design section itself goes in the feature file.
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsDesign)]
 public sealed record SaveDesignCommand(
     Guid WorkItemId,
     string Approach,

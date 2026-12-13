@@ -32,10 +32,10 @@ public sealed class FeatureLifecycleToolTests : IAsyncLifetime
         var tools = await _mcp.Client.ListToolsAsync(cancellationToken: Ct);
 
         Assert.Equal(
-            ["add_attachment", "add_class_entry", "add_comment", "add_person", "add_task", "answer_reporter_question", "apply_preset", "ask_reporter", "assess_bug", "assign_role", "cancel_work_item", "change_setting", "claim_job",
+            ["add_attachment", "add_class_entry", "add_comment", "add_person", "add_task", "agent_activity", "answer_reporter_question", "apply_preset", "ask_reporter", "assess_bug", "assign_role", "cancel_work_item", "change_setting", "claim_job",
              "close_as_rejected", "complete_feature", "confirm_analysis", "create_class", "create_feature", "create_feature_set", "dismiss_finding", "find_similar_bugs", "find_similar_rejected", "finish_fix",
              "get_analysis", "get_bug", "get_build", "get_class_knowledge", "get_design", "get_document", "get_external_item", "get_model_slice", "get_progress", "get_settings", "get_work_item", "hand_over_draft",
-             "import_domain_model", "list_attachments", "list_comments", "list_connections", "list_people", "list_schema_changes", "list_todo", "mark_schema_change_applied", "merge_classes",
+             "import_domain_model", "list_attachments", "list_comments", "list_connections", "list_people", "list_schema_changes", "list_todo", "mark_schema_change_applied", "merge_classes", "next_job",
              "pin_class_entry", "place_features", "plan_feature_set", "record_bug_verdict", "record_decision", "record_feature_file", "record_findings", "record_review_verdict", "release_job", "remove_attachment", "remove_connection", "remove_feature_set", "remove_role", "report_bug", "request_clarification",
              "resolve_clarification", "resolve_missing_external", "retire_class", "review_design", "save_analysis", "save_bug_report", "save_design", "save_draft", "search_classes", "search_work_items", "send_test_notification", "session_start", "set_core_flag", "set_notification_rules",
              "set_priorities", "set_sync_mapping",

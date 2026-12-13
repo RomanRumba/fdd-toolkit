@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 
@@ -8,4 +9,5 @@ namespace Fdd.Core.Features.Analysis.Commands.ConfirmAnalysis;
 /// analyzed. When the core likelihood fell between the cutoffs, they also decide whether it touches the core.
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsConfirmAnalysis)]
 public sealed record ConfirmAnalysisCommand(Guid WorkItemId, bool? TouchesCoreSystem) : ICommand<Result>;

@@ -105,7 +105,57 @@ The setup and helper skills: `/setup-project`, `/model`, `/import-domain-model`,
 How strict the process is comes from the project's settings, set by a preset (`solo`, `small-team`, `company`) and
 changed one by one through the agent: how many people approve a feature (0 in solo: a submitted feature is accepted
 at once), whether analyses are confirmed and designs and code reviewed, and more. Nobody approves or reviews their own
-work; in solo, where nobody else could, those steps are off.
+work; in solo, where nobody else could, those steps are off. The code is still reviewed: when the builder is the only
+developer, `/build` starts a fresh agent, which did not see the build, to review it with `/review`.
+
+### AI agents
+
+An AI agent that works on its own is a person of kind agent, with its own email, roles and token: `add_person` with
+`agent: true`. The server applies two fixed rules to agents: an agent never adds a new feature, and an agent never
+confirms that a feature is complete. Agents also cannot change settings, people, roles or connections, so they cannot
+give themselves more rights. The `agents.*` settings say which other steps agents may do:
+
+| Setting | Step | Default |
+|---|---|---|
+| `agents.enabled` | Everything: false stops every change an agent asks for | true |
+| `agents.approve-feature` | Approve or reject features | false |
+| `agents.clarify-feature` | Answer questions about a feature, change it | false |
+| `agents.analyze` | Analyze features | true |
+| `agents.confirm-analysis` | Confirm an analysis, decide about the core system | false |
+| `agents.plan` | Priorities and feature sets | true |
+| `agents.design` | Design | true |
+| `agents.design-review` | Review designs | true |
+| `agents.build` | Build | true |
+| `agents.code-review` | Review code | true |
+| `agents.bugs` | Report, assess, fix and verify bugs | true |
+| `agents.schema` | Mark schema changes applied, DBA sign-off | false |
+
+When a step is off, the server refuses the agent with the setting's name, and the job stays for a human.
+
+An agent works one job per session with `/agent-work`: `next_job` finds the most urgent job the agent may do (its own
+claims, then reviews, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
+matching skill. It never waits for a human: it asks with `request_clarification` or `ask_reporter` and stops. After
+`agents.max-review-rounds` (default 3) failed code reviews, agents stop building that feature, and `session_start`
+shows it to humans (`escalatedFromAgents`). Finished agent work waits for a human in `agentWorkToConfirm`.
+
+To see the agents: `session_start` shows humans what the agents work on now (`agentsAtWork`), and `agent_activity`
+(used by `/progress`) lists each agent's claims and its status changes of the last days, the work that waits for a
+human to confirm completion, and the escalated builds. With a notification channel, the events `agent-work-ready` and
+`agent-escalated` tell the human developers. An agent has no inbox, so it is never notified.
+
+To run agents in local mode:
+
+```powershell
+fdd agent add --name "Builder One"
+fdd agent add --name "Reviewer One"
+fdd agent run --agent "Builder One" --jobs 5 --timeout 60
+fdd agent run --agent "Reviewer One" --jobs 5
+```
+
+Each job gets its own session, worktree and branch (`fdd/<ref>`), and a log in `<repository>.agents/logs/`. Use two
+agents: the server does not let an agent review code it built. The default session is Claude Code
+(`claude -p "/agent-work <id>"`), allowed to edit files, use git and call the fdd server; add your build and test
+commands with `--command` or `FDD_AGENT_COMMAND`. In team mode, add agents with `add_person` and give each a token.
 
 ## CLI
 
@@ -118,6 +168,7 @@ work; in solo, where nobody else could, those steps are off.
 | `fdd backup [--out <file>]` | Copy the SQLite database, also while the server runs. To restore, stop your AI agent, copy the backup over the database file, and delete any -wal and -shm files next to it. SQL Server and PostgreSQL are backed up with their own tools. |
 | `fdd connection add \| secret \| list` | Connections to Azure DevOps, GitHub, Jira, Slack or an attachments folder. Secrets are typed at a hidden prompt. |
 | `fdd key` | Create the encryption key for connection secrets (`FDD_ENCRYPTION_KEY`). |
+| `fdd agent add \| list \| run` | AI agents in local mode. `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. |
 | `fdd server init` | Set up a project on a team server. |
 | `fdd token create \| list \| revoke` | Personal access tokens on a team server. |
 

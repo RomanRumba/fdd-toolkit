@@ -18,6 +18,9 @@ using Fdd.Core.Features.Classes.Commands.CreateClass;
 using Fdd.Core.Features.Design.Commands.ReviewDesign;
 using Fdd.Core.Features.Design.Commands.SaveDesign;
 using Fdd.Core.Features.Documents.Queries.GetDocumentVersion;
+using Fdd.Core.Features.People.Commands.AssignRole;
+using Fdd.Core.Features.People.Commands.RemoveRole;
+using Fdd.Core.Features.People.Queries.GetAgentActivity;
 using Fdd.Core.Features.Planning.Commands.SetPriorities;
 using Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
@@ -29,6 +32,7 @@ using Fdd.Core.Features.WorkItems.Commands.RecordFeatureFile;
 using Fdd.Core.Features.WorkItems.Commands.SaveDraft;
 using Fdd.Core.Features.WorkItems.Commands.SubmitFeature;
 using Fdd.Core.Features.WorkItems.Commands.UpdateFeature;
+using Fdd.Core.Features.WorkItems.Queries.FindNextJob;
 using Fdd.Core.Features.WorkItems.Queries.GetWorkItem;
 using Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
 using Fdd.Core.Settings;
@@ -219,13 +223,136 @@ public sealed class BuildTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task In_solo_mode_no_code_review_is_asked_for()
+    public async Task Agent_work_waits_for_a_human_to_confirm_completion()
+    {
+        var agent = await _host.AddAgent("Build Agent", BuiltInRoles.Developer);
+        var id = await ReadyDesign("Apply a discount to an order");
+        _host.ActAs(agent);
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        await FinishTasks(id);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
+        _host.ActAs(_dev2);
+        Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
+
+        _host.ActAs(agent);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).Error?.Kind);
+        _host.ActAs(_dev);
+        var start = await _host.Query(new ListSessionStartQuery());
+        Assert.Equal([id], start.AgentWorkToConfirm!.Select(w => w.Id));
+        Assert.Equal([id], (await _host.Query(new GetAgentActivityQuery())).WaitingForHumanConfirmation.Select(w => w.Id));
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).IsSuccess);
+        Assert.Empty((await _host.Query(new GetAgentActivityQuery())).WaitingForHumanConfirmation);
+    }
+
+    [Fact]
+    public async Task Humans_see_what_each_agent_works_on_and_what_it_did()
+    {
+        var agent = await _host.AddAgent("Build Agent", BuiltInRoles.Developer);
+        _host.ActAs(_dev);
+        Assert.Empty((await _host.Query(new GetAgentActivityQuery())).WaitingForHumanConfirmation);
+        var id = await ReadyDesign("Apply a discount to an order");
+        _host.ActAs(agent);
+        await _host.Send(new ClaimJobCommand(id));
+
+        _host.ActAs(_dev);
+        var start = await _host.Query(new ListSessionStartQuery());
+        var line = Assert.Single(start.AgentsAtWork!);
+        Assert.Equal(id, line.Id);
+        Assert.Contains("Build Agent works on it", line.Note);
+
+        var activity = await _host.Query(new GetAgentActivityQuery());
+        var report = Assert.Single(activity.Agents);
+        Assert.Equal("Build Agent", report.Name);
+        Assert.Equal(["developer"], report.Roles);
+        Assert.Equal(id, Assert.Single(report.WorkingOn).WorkItemId);
+        Assert.Contains(report.Recent, s => s.WorkItemId == id && s.To == nameof(WorkItemStatus.InBuild));
+
+        _host.ActAs(agent); // an agent's own session start does not list the agents
+        Assert.Empty((await _host.Query(new ListSessionStartQuery())).AgentsAtWork ?? []);
+    }
+
+    [Fact]
+    public async Task After_too_many_failed_reviews_agents_stop_building_and_a_human_takes_over()
+    {
+        var agent = await _host.AddAgent("Build Agent", BuiltInRoles.Developer);
+        _host.ActAs(_owner);
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsMaxReviewRounds, "1"));
+        var id = await ReadyDesign("Apply a discount to an order");
+        _host.ActAs(agent);
+        await _host.Send(new ClaimJobCommand(id));
+        await FinishTasks(id);
+        await _host.Send(new SubmitForReviewCommand(id, "Tests pass."));
+        _host.ActAs(_dev2);
+        Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, false, "Rounding is wrong."))).IsSuccess);
+
+        _host.ActAs(agent);
+        var refused = await _host.Send(new ClaimJobCommand(id));
+        Assert.Equal(ErrorKind.Denied, refused.Error?.Kind);
+        Assert.Contains(SettingKeys.AgentsMaxReviewRounds, refused.Error!.Message);
+        Assert.DoesNotContain(id, (await _host.Query(new FindNextJobQuery())).Jobs.Select(j => j.WorkItemId));
+
+        _host.ActAs(_dev);
+        Assert.Equal([id], (await _host.Query(new ListSessionStartQuery())).EscalatedFromAgents!.Select(w => w.Id));
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+    }
+
+    [Fact]
+    public async Task Next_job_puts_reviews_before_builds_and_leaves_out_your_own_code()
+    {
+        var built = await Submitted("Apply a discount to an order"); // built by the first developer
+        var ready = await ReadyDesign("Print a receipt");
+
+        _host.ActAs(_dev);
+        Assert.DoesNotContain(built, (await _host.Query(new FindNextJobQuery())).Jobs.Select(j => j.WorkItemId));
+        _host.ActAs(_dev2);
+        var jobs = (await _host.Query(new FindNextJobQuery())).Jobs;
+        Assert.Equal([(built, "review", "review"), (ready, "build", "build")], jobs.Select(j => (j.WorkItemId, j.Job, j.Skill)));
+    }
+
+    [Fact]
+    public async Task An_agent_may_not_decide_about_the_core_system_unless_the_project_allows_it()
+    {
+        var agent = await _host.AddAgent("Analysis Agent", BuiltInRoles.Developer);
+        _host.ActAs(agent);
+        var refused = await _host.Send(new SaveAnalysisCommand(Guid.NewGuid(), [new RequirementInput(RequirementKind.Functional, "X.")],
+            _order, [_order], [], [], Difficulty.Medium, 0.9, "Reasons.", TouchesCoreSystem: true));
+
+        Assert.Equal(ErrorKind.Invalid, refused.Error?.Kind);
+        Assert.Contains(SettingKeys.AgentsConfirmAnalysis, refused.Error!.Message);
+    }
+
+    [Fact]
+    public async Task In_solo_mode_the_code_is_still_reviewed()
     {
         _host.ActAs(_owner);
         await _host.Send(new ApplyPresetCommand(Presets.Solo));
         var settings = await _host.Db(db => db.LoadSettingsAsync(_host.ProjectId, Ct));
 
-        Assert.False(settings.CodeReviewBeforeCompletion);
+        Assert.True(settings.CodeReviewBeforeCompletion);
+        Assert.False(settings.DesignReviewBeforeBuild);
+    }
+
+    [Fact]
+    public async Task When_the_builder_is_the_only_developer_their_fresh_agent_reviews_the_code()
+    {
+        var id = await Submitted("Apply a discount to an order");
+        Assert.False((await Build(id)).ReviewByFreshAgent); // other developers can review it
+
+        _host.ActAs(_owner);
+        foreach (var (person, role) in new[] { (_dev2, BuiltInRoles.Developer), (_senior, BuiltInRoles.SeniorDeveloper) })
+        {
+            await _host.Send(new AssignRoleCommand(person, BuiltInRoles.Stakeholder)); // a person keeps at least one role
+            Assert.True((await _host.Send(new RemoveRoleCommand(person, role))).IsSuccess);
+        }
+
+        _host.ActAs(_dev);
+        Assert.True((await Build(id)).ReviewByFreshAgent);
+        var waiting = Assert.Single((await _host.Query(new ListSessionStartQuery())).CodeReviewsWaiting);
+        Assert.Equal(id, waiting.Id);
+        Assert.Contains("fresh agent", waiting.Note);
+        Assert.Equal("review", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
+        Assert.Equal(CodeReviewState.Passed, (await Build(id)).Review);
     }
 
     // ---- Helpers ----

@@ -43,6 +43,8 @@ Edit the wording, or remove a row to stop that message.
 | bug-ready-to-test | the reporter | "{title}" is fixed. Please check it with your original steps. |
 | bug-question-asked | the reporter | {by} has a question about your bug "{title}": {question} Open your AI agent to answer it. |
 | bug-question-answered | the developer who asked | {by} answered your question about "{title}": {answer} |
+| agent-work-ready | the human developers | An agent built "{title}" and its code review passed. Check it, then confirm completion. |
+| agent-escalated | the human developers | Agents failed the code review of "{title}" too often. A human builds it now. |
 
 Placeholders: `{title}`, `{id}`, `{author}`, `{by}`, `{decision}`, `{reason}`, `{status}`, `{likelihood}`,
 `{reasons}`, `{severity}`, `{question}`, `{answer}`. Nobody is told about their own action.

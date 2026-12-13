@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Features.Analysis.Queries.GetAnalysis;
@@ -11,6 +12,7 @@ namespace Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 /// applied to the real database yet.
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+[HumanOnly("a human confirms that a feature is complete.")]
 public sealed record ConfirmCompletionCommand(Guid WorkItemId, string FinalContent) : ICommand<Result<Completion>>;
 
 public sealed record Completion(string? FileToRemove, int EntriesActivated, IReadOnlyList<SchemaChangeView> UnappliedSchemaChanges);

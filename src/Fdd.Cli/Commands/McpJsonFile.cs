@@ -44,6 +44,22 @@ internal sealed class McpJsonFile(string projectDirectory)
         ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {token}" },
     });
 
+    /// <summary>
+    /// The fdd entry as an MCP config of its own, acting as another person: for an agent session that must not use
+    /// the developer's identity.
+    /// </summary>
+    public string? FddConfigActingAs(Guid personId)
+    {
+        if (ReadServers()?[ServerKey]?.DeepClone() is not JsonObject entry || entry["args"] is not JsonArray args)
+            return null;
+        var values = args.Select(a => a?.GetValue<string>()).ToList();
+        var index = values.IndexOf("--person");
+        if (index < 0 || index + 1 >= values.Count)
+            return null;
+        args[index + 1] = personId.ToString();
+        return new JsonObject { ["mcpServers"] = new JsonObject { [ServerKey] = entry } }.ToJsonString(Indented);
+    }
+
     /// <summary>The fdd entry's url (team mode), or null.</summary>
     public string? ReadFddUrl() => ReadServers()?[ServerKey]?["url"]?.GetValue<string>();
 

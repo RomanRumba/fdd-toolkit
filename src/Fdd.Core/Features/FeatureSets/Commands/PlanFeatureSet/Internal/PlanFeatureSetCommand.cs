@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 
@@ -9,4 +10,5 @@ namespace Fdd.Core.Features.FeatureSets.Commands.PlanFeatureSet;
 /// developers, who make the plan in FDD.
 /// </summary>
 [RequiresRole(BuiltInRoles.ProjectOwner, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsPlan)]
 public sealed record PlanFeatureSetCommand(Guid FeatureSetId, Guid? ChiefProgrammerId, DateOnly? PlannedFinish) : ICommand<Result>;

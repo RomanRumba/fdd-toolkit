@@ -16,6 +16,32 @@ to the new version (from 0.14.0 on).
 Corrections found by a test agent that used the toolkit on a small new project.
 
 ### Added
+- **AI agents as team members (phase 1 of autonomous agents):** a person is a human or an agent (`add_person` with
+  `agent: true`; `list_people` shows `isAgent`). Two fixed rules: an agent never adds a new feature (create, draft,
+  submit, hand over) and never confirms completion. Agents also cannot change settings, people, roles or
+  connections. New settings `agents.*` turn each other step on or off for agents (approve, clarify, analyze, confirm
+  analysis, plan, design, design review, build, code review, bugs, schema); `agents.enabled` is the kill switch.
+  `claim_job` refuses an agent a job whose step is off, so the job stays for a human. Humans are not affected.
+  Migration `AgentPeople`: existing people become humans.
+- **Agents work the queue alone (phase 2):** `next_job` finds the most urgent job the caller may do and claims it
+  (own claims, then reviews, fixes, builds, assessments, designs, analyses; critical bugs and priority first), and
+  names the skill to follow. The new `/agent-work` skill does one job per session with no human in the
+  conversation: it asks with `request_clarification` or `ask_reporter` and stops, runs the tests before
+  `submit_for_review`, and never confirms completion. After `agents.max-review-rounds` (default 3) failed code
+  reviews, agents can no longer claim the build. `session_start` shows humans `agentWorkToConfirm` (agent work whose
+  review passed) and `escalatedFromAgents`. `save_analysis` refuses an agent's `touchesCoreSystem` unless
+  `agents.confirm-analysis` is on.
+- **`fdd agent` (phase 3, local mode):** `add` and `list` manage the project's agents. `run` takes up to `--jobs`
+  jobs for one agent, `--parallel` at a time: it claims each job as the agent, makes a git worktree on the branch
+  `fdd/<ref>` in `<repository>.agents/`, writes an MCP config that acts as the agent, and starts a headless session
+  (default: Claude Code with `/agent-work <id>`; `--command` or `FDD_AGENT_COMMAND` change it). A session that runs
+  past `--timeout` minutes (shorter than a claim) is stopped, its job released with a comment. A clean worktree is
+  removed; a branch with commits stays for review; uncommitted changes stay in the worktree. Logs go to
+  `<repository>.agents/logs/`. `/agent-work` takes the work item id the runner claimed.
+- **Agent visibility (phase 4):** `session_start` lists `agentsAtWork` for humans. New tool `agent_activity`: each
+  agent's claims and recent status changes, the agent work that waits for a human to confirm completion, and the
+  escalated builds; `/progress` shows it. New notification events `agent-work-ready` (an agent's build passed its code
+  review) and `agent-escalated` (agents failed it `agents.max-review-rounds` times), both to the human developers.
 - `fdd backup`: copies the SQLite database to a `backups` folder next to it (or `--out <file>`), safely while the
   server runs. Before `fdd migrate` or the server upgrades an existing SQLite database, it copies it there first; the
   last 5 of these copies are kept.
@@ -65,8 +91,13 @@ Corrections found by a test agent that used the toolkit on a small new project.
   in `confirm_analysis`. The separate `coreFlagsToDecide` list is removed. `set_core_flag` still changes the flag later.
 - **`save_analysis` takes `touchesCoreSystem`:** when the core estimate is unsure and the developer decided in the
   conversation, the decision goes with the analysis, and no confirmation step follows. `/analyze` asks for it then.
-- **Solo has no self-checks:** the `solo` preset turns off analysis confirmation and design review too (code review was
-  off already). An existing solo project keeps its saved values: run `apply_preset` with `solo` again to get these.
+- **Solo has no self-checks:** the `solo` preset turns off analysis confirmation and design review too. An existing
+  solo project keeps its saved values: run `apply_preset` with `solo` again to get these.
+- **Solo code is reviewed by a fresh agent:** the `solo` preset turns code review on. When the builder is the only
+  developer in the project, the server lets them review their own code, and `get_build` / `submit_for_review` give
+  `reviewByFreshAgent: true`. `/build` then starts a subagent with `/review` at once: it did not see the build, so
+  the review is fresh. `session_start` lists the review for the builder until it is done. With another developer in
+  the project, the builder still cannot review their own code.
 
 ### Changed
 - The agent writes in ASD-STE100 Simplified Technical English during FDD work, in its replies and in all text it

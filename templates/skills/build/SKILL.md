@@ -55,7 +55,11 @@ When every task is done or skipped:
 
 - Check the **definition-of-done** skill item by item and tell the developer what is met and what is not.
 - If the project reviews code (`get_build` review is not `NotRequired`), call `submit_for_review` with a short
-  summary of what changed and where. Someone else reviews it with /review.
+  summary of what changed and where. Then look at `reviewByFreshAgent` in the result:
+  - `false`: another developer reviews it with /review. Tell the developer that the code waits for review.
+  - `true`: no other developer is in the project. Do not review it yourself. Start a subagent at once with the
+    **review** skill and the feature id. The subagent did not see the build, so it gives a fresh review. Tell the
+    developer its verdict and its findings. When it asks for changes, fix them here and submit again.
 - Otherwise, when the developer confirms it is done, complete it (step 5).
 
 ## 5. Complete

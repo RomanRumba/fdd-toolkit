@@ -41,7 +41,10 @@ public sealed class NotificationTests : IAsyncLifetime
           "feature-accepted":"\"{title}\" is accepted.",
           "core-feature-flagged":"\"{title}\" likely touches the core ({likelihood}): {reasons}",
           "bug-question-asked":"{by} asks about \"{title}\": {question}",
-          "bug-question-answered":"{by} answered about \"{title}\": {answer}"
+          "bug-question-answered":"{by} answered about \"{title}\": {answer}",
+          "code-reviewed":"{by} reviewed \"{title}\".",
+          "agent-work-ready":"An agent built \"{title}\". Confirm it.",
+          "agent-escalated":"Agents failed \"{title}\"."
         }}
         """;
 
@@ -257,6 +260,41 @@ public sealed class NotificationTests : IAsyncLifetime
                 await db.SaveChangesAsync(Ct);
             });
         return id;
+    }
+
+    [Fact]
+    public async Task A_passed_review_of_an_agents_build_tells_the_human_developers_and_not_the_agent()
+    {
+        var agent = await _host.AddAgent("Build Agent", BuiltInRoles.Developer);
+        var human = await Submitted("Apply a discount to an order", ApproverRef.Person(_approver));
+        var agents = await Submitted("Print a receipt", ApproverRef.Person(_approver));
+        _channel.Sent.Clear();
+
+        await Reviewed(human, builtBy: _dev, passed: true);
+        Assert.Equal([("U-DANA", "Chris Senior reviewed \"Apply a discount to an order\".")], _channel.Sent);
+        _channel.Sent.Clear();
+
+        await Reviewed(agents, builtBy: agent, passed: true);
+        // The reviewer (Chris) caused it; Quinn has no address; the agent is never told.
+        Assert.Equal([("U-DANA", "An agent built \"Print a receipt\". Confirm it.")], _channel.Sent);
+        _channel.Sent.Clear();
+
+        await Reviewed(agents, builtBy: agent, passed: false); // below agents.max-review-rounds: nobody is told
+        Assert.Empty(_channel.Sent);
+    }
+
+    /// <summary>A code review event as the domain raises it, sent through the outbox.</summary>
+    private async Task Reviewed(Guid id, Guid builtBy, bool passed)
+    {
+        await _host.Db(async db =>
+        {
+            db.OutboxMessages.Add(new OutboxMessage(_host.ProjectId, "CodeReviewed", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                workItemId = id, projectId = _host.ProjectId, reviewedById = _senior, builtById = builtBy, passed, reason = (string?)null,
+            })));
+            await db.SaveChangesAsync(Ct);
+        });
+        await Sync();
     }
 
     private async Task<Guid> Submitted(string title, params ApproverRef[] approvers)

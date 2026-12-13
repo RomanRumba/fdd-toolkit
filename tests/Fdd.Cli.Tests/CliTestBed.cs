@@ -53,6 +53,9 @@ internal sealed class CliTestBed : IDisposable
         public byte[]? GetKey() => key;
     }
 
+    /// <summary>Stands in for the agent session `fdd agent run` starts; null starts the real command.</summary>
+    public Func<AgentSession, CancellationToken, Task<int?>>? AgentSession { get; set; }
+
     public StringWriter Out { get; private set; } = new();
     public StringWriter Error { get; private set; } = new();
 
@@ -72,17 +75,25 @@ internal sealed class CliTestBed : IDisposable
             services => services.Replace(ServiceDescriptor.Singleton<IEncryptionKeyProvider>(new TestKey(EncryptionKey))),
             command => command == "fdd-mcp" ? InstalledServer : null,
             name => Variables.TryGetValue(name, out var value) ? value : null,
-            HttpHandler);
+            HttpHandler,
+            AgentSession);
         return await Cli.Run(args, env, TestContext.Current.CancellationToken);
     }
 
-    public void Dispose()
+    public void Dispose() => DeleteFolder(_root);
+
+    /// <summary>Deletes a folder, also git's read-only object files; one still held open is left for the OS.</summary>
+    public static void DeleteFolder(string folder)
     {
+        if (!Directory.Exists(folder))
+            return;
         try
         {
-            Directory.Delete(_root, recursive: true);
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(folder, recursive: true);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // A file still held open by the OS; the temp folder is cleaned up eventually.
         }

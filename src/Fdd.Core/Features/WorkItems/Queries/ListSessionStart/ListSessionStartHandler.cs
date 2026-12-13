@@ -161,6 +161,8 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
         // Build and review: decided with the domain's own rules on the (few) features in those stages.
         var buildWork = new List<WaitingItem>();
         var codeReviews = new List<WaitingItem>();
+        var agentWorkToConfirm = new List<WaitingItem>();
+        var escalated = new List<WaitingItem>();
         if (isDeveloper)
         {
             var inProgress = await items
@@ -170,12 +172,37 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                 .Include(w => w.Approvals)
                 .Include(w => w.Tasks)
                 .ToListAsync(ct);
+            // With no other developer, the builder's own fresh agent reviews their code, so it is listed for them.
+            var onlyDeveloper = inProgress.Any(w => w.Status == WorkItemStatus.InReview && w.SubmittedForReviewById == me)
+                && await db.IsOnlyDeveloperAsync(me, user.ProjectId, ct);
+            // Agents never confirm completion, and a build they fail too often goes to a human: humans see both.
+            var builders = inProgress.Select(w => w.SubmittedForReviewById ?? w.BuildStartedById).OfType<Guid>().Append(me).Distinct().ToList();
+            var agents = (await db.People.Where(p => builders.Contains(p.Id) && p.Kind == PersonKind.Agent)
+                .Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+            var iAmHuman = !agents.Contains(me);
 
             foreach (var w in inProgress.OrderBy(w => w.Priority ?? int.MaxValue))
             {
                 var mine = w.ClaimedById == me || w.BuildStartedById == me || w.SubmittedForReviewById == me;
                 var tasksDone = w.Tasks.Count(t => t.Status is WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped);
                 var review = w.CodeReviewState(settings);
+                var builtByAgent = (w.SubmittedForReviewById ?? w.BuildStartedById) is { } builder && agents.Contains(builder);
+
+                if (iAmHuman && builtByAgent)
+                {
+                    var readyToComplete = w.IsReadyToConfirm(settings);
+                    if (readyToComplete)
+                    {
+                        agentWorkToConfirm.Add(new WaitingItem(w.Id, w.Title, "built by an agent: check it, then confirm completion"));
+                        continue;
+                    }
+                    if (w.Status is WorkItemStatus.InBuild or WorkItemStatus.InReview && w.IsEscalatedFromAgents(settings))
+                    {
+                        escalated.Add(new WaitingItem(w.Id, w.Title,
+                            $"agents failed its code review {w.RejectedCodeReviews} times: a human builds it now"));
+                        continue;
+                    }
+                }
 
                 if (w.Status == WorkItemStatus.InDesign && w.QueuedJob(settings) == WorkItem.BuildJob && !w.IsClaimedAt(now))
                     buildWork.Add(new WaitingItem(w.Id, w.Title, $"ready to build (priority {w.Priority})"));
@@ -186,8 +213,10 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                 else if (w.Status == WorkItemStatus.InReview && review == CodeReviewState.Passed && w.SubmittedForReviewById == me)
                     buildWork.Add(new WaitingItem(w.Id, w.Title, "review passed: confirm completion"));
                 else if (w.Status == WorkItemStatus.InReview && review == CodeReviewState.Pending
-                    && w.SubmittedForReviewById != me && !(w.IsClaimedAt(now) && w.ClaimedById != me))
-                    codeReviews.Add(new WaitingItem(w.Id, w.Title, w.ReviewSummary));
+                    && (w.SubmittedForReviewById != me || onlyDeveloper) && !(w.IsClaimedAt(now) && w.ClaimedById != me))
+                    codeReviews.Add(new WaitingItem(w.Id, w.Title, w.SubmittedForReviewById == me
+                        ? $"your code: a fresh agent reviews it with /review. {w.ReviewSummary}"
+                        : w.ReviewSummary));
             }
         }
 
@@ -263,6 +292,22 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
             .Take(MaxPerList)
             .ToListAsync(ct);
 
+        // What the project's agents work on now: only humans see it, and only when the project has agents.
+        var agentsAtWork = new List<WaitingItem>();
+        if (!await db.People.AnyAsync(p => p.Id == me && p.Kind == PersonKind.Agent, ct))
+        {
+            agentsAtWork = (await (
+                    from w in items
+                    join p in db.People.AsNoTracking() on w.ClaimedById equals (Guid?)p.Id
+                    where p.Kind == PersonKind.Agent && w.ClaimExpiresAt > now
+                    orderby w.ClaimedAt
+                    select new { w.Id, w.Title, p.Name, w.Status, w.ClaimExpiresAt })
+                .Take(MaxPerList)
+                .ToListAsync(ct))
+                .Select(a => new WaitingItem(a.Id, a.Title, $"{a.Name} works on it ({a.Status})"))
+                .ToList();
+        }
+
         return new SessionStart(
             name,
             myRoles.Select(r => r.Name).Order().ToList(),
@@ -284,6 +329,9 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
             questions,
             criticalBugs,
             syncProblems,
-            claims.Select(c => new WaitingItem(c.Id, c.Title, FormattableString.Invariant($"claimed until {c.ClaimExpiresAt:yyyy-MM-dd HH:mm} UTC"))).ToList());
+            claims.Select(c => new WaitingItem(c.Id, c.Title, FormattableString.Invariant($"claimed until {c.ClaimExpiresAt:yyyy-MM-dd HH:mm} UTC"))).ToList(),
+            escalated.Take(MaxPerList).ToList(),
+            agentWorkToConfirm.Take(MaxPerList).ToList(),
+            agentsAtWork);
     }
 }

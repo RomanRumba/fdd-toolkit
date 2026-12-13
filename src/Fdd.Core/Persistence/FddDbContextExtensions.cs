@@ -43,4 +43,18 @@ internal static class FddDbContextExtensions
             .ToListAsync(ct);
         return ids.ToHashSet();
     }
+
+    /// <summary>
+    /// True when the builder is the only developer in the project, so nobody else can review their code: then a fresh
+    /// agent reviews it for them.
+    /// </summary>
+    public static async Task<bool> IsOnlyDeveloperAsync(this FddDbContext db, Guid personId, Guid projectId, CancellationToken ct)
+    {
+        var developerRoles = Domain.People.BuiltInRoles.All
+            .Where(r => r.Name is Domain.People.BuiltInRoles.Developer or Domain.People.BuiltInRoles.SeniorDeveloper)
+            .Select(r => r.Id)
+            .ToList();
+        return !await db.PersonRoles.AnyAsync(
+            pr => pr.ProjectId == projectId && pr.PersonId != personId && developerRoles.Contains(pr.RoleId), ct);
+    }
 }

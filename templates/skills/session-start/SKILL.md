@@ -28,6 +28,9 @@ what to run:
 | yourDesignsWithChangesRequested | `/design <id>` again, with the reviewer's reason from the note |
 | buildWork | `/build <id>`; the note says whether to start, continue, address review changes, or confirm completion |
 | codeReviewsWaiting | `/review <id>`, in a fresh session or subagent (not by the builder) |
+| agentWorkToConfirm | an agent built it and the review passed: check the code, then `/build <id>` to confirm completion. Agents never confirm it |
+| escalatedFromAgents | agents failed its code review too often: `/build <id>`, a human builds it now |
+| agentsAtWork | what the project's agents work on now. Information only: no action |
 | bugWork | `/fix-bug <id>`, critical first; the note says whether to assess, continue, fix or test. A bug "waiting for the reporter's answer" needs nothing from you until it comes back |
 | yourBugsToVerify | check the fix with the original steps, then `/fix-bug <id>` to give the verdict |
 | questionsForYou | a developer asks about a bug you reported: quote the question from the note, ask the user, and record their answer with `answer_reporter_question`; the bug waits for it |

@@ -12,6 +12,9 @@ internal sealed class RecordReviewVerdictHandler(FddDbContext db, ICurrentUser u
         if (item is null)
             return Error.NotFound($"No work item {command.WorkItemId} in this project.");
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
-        return item.RecordReviewVerdict(user.PersonId, command.Passed, command.Reason, settings, clock.GetUtcNow().UtcDateTime);
+        var builderMayReview = item.SubmittedForReviewById == user.PersonId
+            && await db.IsOnlyDeveloperAsync(user.PersonId, user.ProjectId, ct);
+        return item.RecordReviewVerdict(user.PersonId, command.Passed, command.Reason, settings, clock.GetUtcNow().UtcDateTime,
+            builderMayReview);
     }
 }

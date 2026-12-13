@@ -483,6 +483,13 @@ namespace Fdd.Persistence.SqlServer.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("Human");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

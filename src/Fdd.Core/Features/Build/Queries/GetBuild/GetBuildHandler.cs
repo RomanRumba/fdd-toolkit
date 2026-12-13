@@ -34,7 +34,10 @@ internal sealed class GetBuildHandler(FddDbContext db, ICurrentUser user) : IQue
         var changes = await SchemaChangeReader.Read(db,
             db.SchemaChanges.Where(s => s.WorkItemId == item.Id && s.Status != SchemaChangeStatus.Discarded), ct);
 
+        var reviewByFreshAgent = review == CodeReviewState.Pending && item.SubmittedForReviewById is { } submitter
+            && await db.IsOnlyDeveloperAsync(submitter, user.ProjectId, ct);
+
         return new BuildView(item.Id, item.Ref, item.Status, done, tasks.Count, tasks, review, builder,
-            item.ReviewSummary, canComplete, item.FeatureFilePath, changes);
+            item.ReviewSummary, canComplete, item.FeatureFilePath, changes, reviewByFreshAgent);
     }
 }

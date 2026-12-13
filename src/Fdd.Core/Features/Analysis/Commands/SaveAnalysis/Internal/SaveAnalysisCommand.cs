@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Schema;
@@ -11,6 +12,7 @@ namespace Fdd.Core.Features.Analysis.Commands.SaveAnalysis;
 /// difficulty, and the core system likelihood with its reasons. The narrative and diagrams go in the feature file.
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsAnalyze)]
 public sealed record SaveAnalysisCommand(
     Guid WorkItemId,
     IReadOnlyList<RequirementInput> Requirements,

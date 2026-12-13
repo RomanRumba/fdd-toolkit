@@ -11,6 +11,9 @@ namespace Fdd.Core.Features.Build.Queries.GetBuild;
 /// </summary>
 public sealed record GetBuildQuery(Guid WorkItemId) : IQuery<Result<BuildView>>;
 
+/// <param name="ReviewByFreshAgent">
+/// The review is pending and no other developer is in the project: the builder starts a fresh agent with /review to do it.
+/// </param>
 public sealed record BuildView(
     Guid WorkItemId,
     string Ref,
@@ -23,4 +26,5 @@ public sealed record BuildView(
     string? ReviewSummary,
     bool CanComplete,
     string? FeatureFilePath,
-    IReadOnlyList<SchemaChangeView> SchemaChanges);
+    IReadOnlyList<SchemaChangeView> SchemaChanges,
+    bool ReviewByFreshAgent = false);

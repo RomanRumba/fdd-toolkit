@@ -478,6 +478,13 @@ namespace Fdd.Core.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Human");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

@@ -53,6 +53,8 @@ internal sealed class NotificationHandler(
             return;
 
         var (eventName, actor) = Classify(message.Type, data);
+        if (eventName == NotificationEvents.CodeReviewed)
+            eventName = await ForAgentBuild(eventName, item, data, projectId, ct);
         if (eventName is null || !rules.Messages.TryGetValue(eventName, out var template))
             return;
         if (eventName == NotificationEvents.FeatureSubmitted)
@@ -194,6 +196,16 @@ internal sealed class NotificationHandler(
             case NotificationEvents.BugQuestionAnswered:
                 return Id(data, "askedById") is { } asker ? [asker] : [];
 
+            case NotificationEvents.AgentWorkReady:
+            case NotificationEvents.AgentEscalated:
+                var humanDeveloperRoleIds = BuiltInRoles.All.Where(r => r.Name is BuiltInRoles.Developer or BuiltInRoles.SeniorDeveloper).Select(r => r.Id).ToList();
+                return await (
+                        from pr in db.PersonRoles.AsNoTracking()
+                        join p in db.People.AsNoTracking() on pr.PersonId equals p.Id
+                        where pr.ProjectId == projectId && humanDeveloperRoleIds.Contains(pr.RoleId) && p.Kind == PersonKind.Human
+                        select pr.PersonId)
+                    .ToListAsync(ct);
+
             case NotificationEvents.CoreFeatureFlagged:
                 return await (
                         from m in db.MemberSettings.AsNoTracking()
@@ -205,6 +217,23 @@ internal sealed class NotificationHandler(
             default:
                 return [item.AuthorId];
         }
+    }
+
+    /// <summary>
+    /// A code review of an agent's build: the agent has no inbox, so humans are told instead when the build passed
+    /// (it waits for them to confirm completion) or when agents failed it too often (a human takes it over).
+    /// </summary>
+    private async Task<string?> ForAgentBuild(string eventName, WorkItem item, JsonElement data, Guid projectId, CancellationToken ct)
+    {
+        if (Id(data, "builtById") is not { } builder
+            || !await db.People.AsNoTracking().AnyAsync(p => p.Id == builder && p.Kind == PersonKind.Agent, ct))
+            return eventName;
+        if (data.TryGetProperty("passed", out var passed) && passed.ValueKind == JsonValueKind.True)
+            return NotificationEvents.AgentWorkReady;
+        var settings = await db.LoadSettingsAsync(projectId, ct);
+        var rejected = await db.WorkItemApprovals.AsNoTracking().CountAsync(a => a.WorkItemId == item.Id
+            && a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected, ct);
+        return rejected >= settings.AgentsMaxReviewRounds ? NotificationEvents.AgentEscalated : null;
     }
 
     private static Guid? Id(JsonElement data, string property) =>

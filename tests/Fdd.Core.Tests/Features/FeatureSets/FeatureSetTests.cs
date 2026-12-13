@@ -22,6 +22,7 @@ using Fdd.Core.Features.Planning.Commands.SetPriorities;
 using Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
 using Fdd.Core.Features.Settings.Commands.ApplyPreset;
+using Fdd.Core.Features.Settings.Commands.ChangeSetting;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.CreateFeature;
 using Fdd.Core.Features.WorkItems.Commands.RecordFeatureFile;
@@ -92,7 +93,8 @@ public sealed class FeatureSetTests : IAsyncLifetime
     public async Task Without_reviews_the_inspections_are_left_out_and_the_other_weights_scale_to_100()
     {
         _host.ActAs(_owner);
-        await _host.Send(new ApplyPresetCommand(Presets.Solo)); // no design review, no code review
+        await _host.Send(new ApplyPresetCommand(Presets.Solo)); // no design review
+        await _host.Send(new ChangeSettingCommand(SettingKeys.CodeReviewBeforeCompletion, "false"));
         _host.ActAs(_author);
         var id = (await _host.Send(new CreateFeatureCommand("Apply a discount to an order", ""))).Value;
         await _host.Send(new SaveDraftCommand(id, "# Apply a discount to an order"));

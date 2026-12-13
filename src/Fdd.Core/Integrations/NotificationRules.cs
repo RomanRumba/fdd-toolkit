@@ -41,12 +41,16 @@ public static class NotificationEvents
     public const string BugQuestionAsked = "bug-question-asked";
     /// <summary>To the developer who asked: the question was answered.</summary>
     public const string BugQuestionAnswered = "bug-question-answered";
+    /// <summary>To the human developers: an agent's build passed its code review and waits for them to confirm completion.</summary>
+    public const string AgentWorkReady = "agent-work-ready";
+    /// <summary>To the human developers: agents failed the build's code review too often, so a human takes it over.</summary>
+    public const string AgentEscalated = "agent-escalated";
 
     public static readonly IReadOnlyList<string> All =
     [
         FeatureSubmitted, DecisionRecorded, FeatureAccepted, FeatureRejected, ClarificationRequested, FeatureAnalyzed,
         CoreFeatureFlagged, DesignReviewRequested, DesignReviewed, CodeReviewRequested, CodeReviewed, FeatureCompleted,
-        BugReported, BugReadyToTest, BugQuestionAsked, BugQuestionAnswered,
+        BugReported, BugReadyToTest, BugQuestionAsked, BugQuestionAnswered, AgentWorkReady, AgentEscalated,
     ];
 
     /// <summary>Placeholders a template may use.</summary>

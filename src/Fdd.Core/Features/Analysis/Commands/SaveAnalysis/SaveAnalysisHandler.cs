@@ -6,11 +6,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.Analysis.Commands.SaveAnalysis;
 
-internal sealed class SaveAnalysisHandler(FddDbContext db, ICurrentUser user, TimeProvider clock)
+internal sealed class SaveAnalysisHandler(FddDbContext db, ICurrentUser user, TimeProvider clock, Security.AgentGuard guard)
     : ICommandHandler<SaveAnalysisCommand, Result<AnalysisOutcome>>
 {
     public async Task<Result<AnalysisOutcome>> Handle(SaveAnalysisCommand command, CancellationToken ct)
     {
+        // The core-system decision is part of confirming an analysis, which the project may keep for humans.
+        if (command.TouchesCoreSystem is not null
+            && await guard.CheckAsync(Fdd.Core.Settings.SettingKeys.AgentsConfirmAnalysis, ct) is not null)
+            return Error.Invalid(
+                $"Agents may not decide whether a feature touches the core system in this project ({Fdd.Core.Settings.SettingKeys.AgentsConfirmAnalysis} is false). Leave touchesCoreSystem out; a human decides.");
+
         var item = await db.WorkItems
             .AsSplitQuery() // one query per collection: rows do not multiply
             .Include(w => w.Requirements)

@@ -17,9 +17,14 @@ internal sealed class AddPersonHandler(FddDbContext db, ICurrentUser user) : ICo
         if (person is not null && await db.PersonRoles.AnyAsync(pr => pr.PersonId == person.Id && pr.ProjectId == user.ProjectId, ct))
             return Error.Conflict($"{person.Name} <{email}> is already in this project. Assign roles instead.");
 
+        if (person is not null && person.IsAgent != command.Agent)
+            return Error.Conflict(person.IsAgent
+                ? $"{email} belongs to an agent on this server. Use another email for a human."
+                : $"{email} belongs to a human on this server. Give the agent an email of its own.");
+
         if (person is null)
         {
-            person = new Person(command.Name, email);
+            person = new Person(command.Name, email, command.Agent ? PersonKind.Agent : PersonKind.Human);
             db.People.Add(person);
         }
         // Someone who already exists (in another project on this server) is linked as they are: their name and email

@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.WorkItems;
 
@@ -9,6 +10,7 @@ namespace Fdd.Core.Features.Bugs.Commands.ReportBug;
 /// is stored like other external links; it does not make the tracker the bug's source). Anyone in the project.
 /// Bug fixes need no approval. Returns the bug's id.
 /// </summary>
+[AgentStep(SettingKeys.AgentsBugs)]
 public sealed record ReportBugCommand(
     string Title,
     string Summary,

@@ -1,3 +1,4 @@
+using Fdd.Core.Settings;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 
@@ -9,4 +10,5 @@ namespace Fdd.Core.Features.FeatureSets.Commands.CreateFeatureSet;
 /// Returns the set's id.
 /// </summary>
 [RequiresRole(BuiltInRoles.ProjectOwner, BuiltInRoles.SeniorDeveloper)]
+[AgentStep(SettingKeys.AgentsPlan)]
 public sealed record CreateFeatureSetCommand(string Name, string? SubjectArea) : ICommand<Result<Guid>>;
