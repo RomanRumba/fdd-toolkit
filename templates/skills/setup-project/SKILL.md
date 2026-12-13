@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: Walks a developer through setting up the FDD Toolkit for a project after fdd init - interviews them to fill in the setup documents (project description, database overview, coding rules, restrictions, hosting stack), then the domain model, people, rules and connections. Use when someone runs /setup-project, has just run fdd init, or wants to update a setup document.
+description: Walks a developer through setting up the FDD Toolkit for a project after fdd init - the project description, then the architecture and coding rules (an interview for a new project, a scan of the code for an existing one, with online research when the developer is not sure), the database overview, restrictions and hosting stack, then the domain model, people, rules and connections, and for a new project a walking skeleton. Use when someone runs /setup-project, has just run fdd init, starts on a project whose setup documents are still templates, or wants to update a setup document.
 argument-hint: <a document to update, or nothing for the whole setup>
 ---
 
@@ -11,6 +11,18 @@ every FDD command reads them, so they should be short, concrete and true. Everyt
 through the **fdd** MCP server; if a call is refused, tell the developer the reason and do not retry the same call. When the reason is about the input, correct the input and call again.
 
 What to set up: $ARGUMENTS (nothing means the whole setup, in the order below; offer to skip what is already done).
+
+Do not start a feature during the setup. Features come after it (see the end).
+
+## First: a new project or an existing one
+
+Look at the repository before you ask anything:
+
+- **New**: no application source code yet (only a README, a license, config files, or an empty scaffold).
+- **Existing**: it has application code.
+
+Tell the developer what you found, in one line, and let them correct it. The architecture step (3) works
+differently for each.
 
 ## How to interview for a document
 
@@ -25,17 +37,64 @@ For each document:
 5. Keep it short. When a document grows past about two pages, keep a `## Summary` of the essentials at the top:
    /analyze and /design read long documents from their summary.
 
+## When the developer is not sure: research
+
+When the developer does not know which option to take, or asks what is usual, search online for the current
+practice for **this** kind of system (from the project description) and **this** stack. Then:
+
+- Prefer official documentation and well-known maintainers' guidance over blog posts. Give the date of each
+  source, and leave out advice that is old for the stack's current version.
+- Show two or three options in a short table: what each is, what it is good for, what it costs, and when it is a
+  bad fit. Say which one you recommend for this project, and why, in one or two lines.
+- The developer decides. Never pick for them. Do not copy long passages from a source; summarize and link it.
+
 ## The documents
 
 1. **`docs/project-description.md`**: what the system is, who uses it, its main parts as users see them, what is
    being built now, and the **bug severity** section (what counts as critical and as minor; /new-bug uses it).
    What the developer cannot answer yet goes under **Open questions**, with who should answer it; do not guess.
-2. **`docs/db-overview.md`**: the database type and how it is run, conventions, what counts as each **schema
+2. **Architecture and `docs/coding-rules.md`**: see the next section.
+3. **`docs/db-overview.md`**: the database type and how it is run, conventions, what counts as each **schema
    impact level** (small, medium, large) in this system, and **what counts as core**.
-3. **`docs/coding-rules.md`**: how code is organised and written, what must be tested, what a reviewer checks.
 4. **`docs/restrictions.md`**: what is not allowed. /analyze, /design and /build stop and ask when something would
    break one.
 5. **`docs/hosting-stack.md`**: where it runs, the environments, and limits a design must respect.
+
+## Architecture and coding rules
+
+Fill in each heading of `docs/coding-rules.md`. For each important choice, also write a decision record in
+`docs/decisions/` (see its README for the form: the decision, why, the options not selected, the sources) and add
+it to the list there.
+
+### A new project: interview
+
+Go through these topics, one at a time. For each, propose what fits the project description and the stack, and use
+the research rules above when the developer is not sure:
+
+1. **Structure**: vertical slices, clean architecture, modular monolith, layered, or other; where a new feature
+   goes; what one part may use from another.
+2. **Request pipeline**: global exception handling and the error format; validation; logging, tracing and
+   correlation ids; authentication and authorization; other middleware (rate limits, caching, transactions).
+3. **Data access**: ORM or SQL, where queries live, transactions, migrations, the database in tests.
+4. **API and contracts**: style, naming, versioning, breaking changes.
+5. **Configuration and secrets**: settings per environment; how secrets stay out of the repo.
+6. **Style and tools**: naming and formatting, and the tools that enforce them.
+7. **Tests**: what must be tested at which level, and what must pass before a commit.
+8. **Enforced by tools**: propose tool checks for the rules above where the stack has them (`.editorconfig`,
+   analyzers or lint rules, architecture tests such as NetArchTest or ArchUnit). Write down the rule now; the
+   walking skeleton adds the checks.
+
+### An existing project: scan
+
+Read the code and find the rules it already follows, for the same topics. For example: the folder layout, how a
+request flows (middleware and filters, the error handler), how input is validated, how data is read and written,
+how tests are set up, which analyzers, linters and formatters are configured, and what CI runs.
+
+- Give **evidence** for each rule: one or two example paths, such as "global exception middleware:
+  `src/Api/Middleware/ErrorHandler.cs`".
+- Where the code does the same thing in two ways, show both with paths, and ask which one is the rule for new code.
+- Where a topic has no answer in the code, say so and interview for it as for a new project.
+- Do not change any code during the scan. Write decision records only for choices the developer confirms.
 
 ## The rest of the setup
 
@@ -59,4 +118,16 @@ For each document:
    developer adds it in a terminal: `fdd connection add --name attachments --type file-share --url <folder> --auth none`
    (in team mode on the server, with `--db` and `--email`). The **attach-file** skill uses it.
 
-End with a short list of what was set up, what was skipped, and what to do next (usually `/new-feature`).
+## The end
+
+Give a short list of what was set up, what was skipped, and the next step:
+
+- **A new project**: the first feature is a **walking skeleton**: the folder structure, the request pipeline (error
+  handling, validation, logging), one request from end to end through every layer down to the database, the tool
+  checks from "Enforced by tools", the tests, and CI. Offer to start it with `/new-feature` and that description, so
+  it goes through design, build and review like any other feature. Every later feature then starts on a base that
+  works.
+- **An existing project**: `/new-feature` for the first piece of work.
+
+When a setup document is still the template, say which one, and that /design, /build and /review cannot check
+against it until it is filled in.

@@ -39,9 +39,15 @@ the settings of the `solo` preset. It registers the server in `.mcp.json` and in
 `.claude/skills/` and the setup documents into `docs/`. Run `fdd init --help` for the options, such as
 `--preset small-team`.
 
-Then restart Claude Code in the folder, approve the `fdd` server, and run `/setup-project`. It interviews you to fill
-in the setup documents (project description, database overview, coding rules, restrictions, hosting), the domain
-model, people, rules and connections.
+Then restart Claude Code in the folder, approve the `fdd` server, and run `/setup-project` before the first feature.
+It fills in the setup documents (project description, database overview, coding rules, restrictions, hosting), the
+domain model, people, rules and connections. For the architecture and coding rules it interviews you on a new project
+(structure such as vertical slices or clean architecture, the request pipeline with error handling and validation,
+data access, API, configuration, tests), or scans the code of an existing one and shows the rules it finds with
+example paths. When you are not sure, it searches online for current practice and shows options with sources; you
+decide. Important choices become decision records in `docs/decisions/`, which `/design`, `/build` and `/review` read.
+On a new project, the first feature it suggests is a walking skeleton: the structure, the pipeline, one request from
+end to end, the tool checks and CI.
 
 ## Team mode
 

@@ -36,7 +36,8 @@ changes not in the diff), say so as a finding.
 ## 3. Read what it should match
 
 - The feature file: the use case, *Analysis* and *Design* sections; the design's task list (`get_build`).
-- `docs/coding-rules.md` and `docs/restrictions.md`.
+- `docs/coding-rules.md`, `docs/restrictions.md`, and the decision records in `docs/decisions/` that the change
+  touches. Run the tool checks named under "Enforced by tools" in `coding-rules.md`.
 - `get_class_knowledge` for the touched classes (their ids are in `get_analysis`): their decisions and notes.
 
 ## 4. Look for

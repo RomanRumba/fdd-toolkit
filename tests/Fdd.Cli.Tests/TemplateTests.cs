@@ -20,7 +20,7 @@ public sealed partial class TemplateTests : IDisposable
         Assert.Contains("skills/grill-me/SKILL.md", TemplateInstaller.Templates);
         Assert.Contains("skills/approve-feature/SKILL.md", TemplateInstaller.Templates);
         Assert.Contains("docs/project-description.md", TemplateInstaller.Templates);
-        Assert.Equal(34, TemplateInstaller.Templates.Count);
+        Assert.Equal(35, TemplateInstaller.Templates.Count);
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed partial class TemplateTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_bed.ProjectDirectory, ".claude", "skills", "new-feature", "SKILL.md")));
         Assert.True(File.Exists(Path.Combine(_bed.ProjectDirectory, "docs", "project-description.md")));
         Assert.True(File.Exists(Path.Combine(_bed.ProjectDirectory, "docs", "domain-model.md")));
-        Assert.Contains("/new-feature", _bed.Out.ToString());
+        Assert.Contains("/setup-project", _bed.Out.ToString());
     }
 
     [Fact]

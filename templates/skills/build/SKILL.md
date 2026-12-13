@@ -21,7 +21,8 @@ feature. Claim again whenever you continue, to renew the claim.
 
 - `get_build`: the tasks, their progress, and **ref**, the reference every commit message must carry.
 - The feature file: the use case, *Analysis* and *Design* sections.
-- From `docs/`: `coding-rules.md`, `restrictions.md`, `hosting-stack.md`.
+- From `docs/`: `coding-rules.md`, `restrictions.md`, `hosting-stack.md`, and the decision records in
+  `docs/decisions/` that the feature touches.
   When `coding-rules.md` or `restrictions.md` is still the template, tell the developer once: nothing checks the code
   against rules then.
 - For each class the design touches, its owner's knowledge (`get_class_knowledge` with the work item id), or ask

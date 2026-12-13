@@ -20,6 +20,10 @@ The idea: $ARGUMENTS
 Read `docs/project-description.md` if it exists, so your questions fit the system. Do not read other setup
 documents; they are for developers.
 
+When `docs/project-description.md` is missing or still the template (only headings and `<!-- -->` comments), and the
+user is a developer, say once: "The project setup is not complete. /setup-project first sets the architecture and
+the coding rules that every feature is built on." Continue with the feature only when the user wants to.
+
 If the user wants to **resume** an interview, find the feature (ask for its id or title if unclear), read the
 latest draft with `get_document`, show the open questions, and continue at step 4. Drafts derived from the domain
 model (`/features-list`) start the same way. Only a draft's author can save and submit it: if the user is not its

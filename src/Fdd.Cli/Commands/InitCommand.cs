@@ -134,7 +134,7 @@ internal static class InitCommand
               Docs       setup documents in docs\ to fill in (project-description.md first)
 
             Restart Claude Code in this folder and approve the fdd server when asked.
-            Then try: /new-feature <your idea>
+            Then run: /setup-project (the architecture and coding rules come before the first feature).
             The database is outside the repo; back it up if the history matters to you.
             {McpJsonFile.FileName} holds paths and ids for this machine, so commit it only for solo projects.
             """);

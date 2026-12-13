@@ -39,6 +39,11 @@ what to run:
 
 If every list is empty, say there is nothing waiting, in one line.
 
+**Setup check** (for developers, senior developers and project owners): look at `docs/project-description.md` and
+`docs/coding-rules.md`. When either is missing or still the template (only headings and `<!-- -->` comments), say
+first, in one line: "The project setup is not complete: run /setup-project." Then do not suggest `/new-feature`
+until the setup is done.
+
 For project owners, senior developers and the CEO, also call `get_progress` and add one line: the project's
 percentage, and any **late** feature sets by name (suggest `/progress` for more). Leave the line out when nothing is
 late and the user did not ask about progress.

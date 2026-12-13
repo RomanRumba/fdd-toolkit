@@ -24,7 +24,8 @@ If the feature file is not in the repo yet, write it from the claim result and c
 
 - The feature file, including its *Analysis* section, and `get_analysis` (owner, touched classes, schema changes).
 - `list_comments`, including open findings from /criticize and, for a redesign, the reviewer's reason (`get_design`).
-- From `docs/`: `coding-rules.md`, `restrictions.md`, `hosting-stack.md`, `db-overview.md`.
+- From `docs/`: `coding-rules.md`, `restrictions.md`, `hosting-stack.md`, `db-overview.md`, and the decision records
+  in `docs/decisions/` that the feature touches (their list is in `docs/decisions/README.md`).
 - When `coding-rules.md` or `restrictions.md` is still the template, tell the developer: the rule checks below then
   check nothing. Suggest /setup-project.
 
@@ -40,7 +41,7 @@ afterwards you may suggest improvements.
   the class id, the work item id, and the question "Does this approach fit what is recorded for the class? <the
   approach>". Collect conflicts with past decisions and with in-flight work. Report every conflict to the developer;
   never resolve one yourself.
-- **The rules.** If the approach breaks a rule in `coding-rules.md` or a restriction in `restrictions.md`, **stop and
+- **The rules.** If the approach breaks a rule in `coding-rules.md`, a decision in `docs/decisions/` or a restriction in `restrictions.md`, **stop and
   ask the developer** how to proceed. Do not design around it silently.
 - **The core.** If `get_analysis` shows the feature touches the core system, tell the developer another senior
   developer will review the design.
@@ -70,6 +71,11 @@ Ask each consulted owner (as a subagent, following owner-agent) to record the de
 class, linked to the work item. They stay proposed until the feature is built. When the design chooses an answer to an open question that nobody
 answered, record it as a decision whose reason starts with "Provisional:" and names the open question, so it stays
 visibly provisional after the feature is completed.
+
+When the design makes a technical decision that later features must keep and that is wider than one class (a new
+library, a new cross-cutting pattern, a change to the architecture), offer to write a decision record in
+`docs/decisions/` (the form is in its README) and add it to the list there. A decision that replaces an earlier one
+marks the earlier one "Replaced by NNNN"; it never deletes it.
 
 Tell the developer the next step: `state` **Ready** means /build can start; **WaitingForReview** means a senior
 developer reviews it first (they see it in their session start check).

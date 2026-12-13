@@ -103,6 +103,15 @@ Corrections found by a test agent that used the toolkit on a small new project.
   the project, the builder still cannot review their own code.
 
 ### Changed
+- **Setup before features:** `fdd init` now points to `/setup-project`, not `/new-feature`. `/setup-project` finds
+  out whether the project is new or existing. On a new project it interviews for the architecture (structure, request
+  pipeline with error handling and validation, data access, API, configuration, tests, tool checks); on an existing
+  one it scans the code and shows the rules it finds with example paths, and asks where the code does one thing two
+  ways. When the developer is not sure, it searches online for current practice and shows options with sources.
+  Important choices become decision records in `docs/decisions/` (new template), which `/design`, `/build` and
+  `/review` read. A new project ends the setup with a walking-skeleton feature. `/session-start` and `/new-feature`
+  say when the setup is not complete. `docs/coding-rules.md` has new sections: summary, architecture, request
+  pipeline, data access, API, configuration and secrets, and rules enforced by tools.
 - The agent writes in ASD-STE100 Simplified Technical English during FDD work, in its replies and in all text it
   stores (features, analyses, designs, reviews, bug reports, comments), and keeps its replies short: what changed,
   what waits and what to decide, without repeating tool results. The fdd server gives this rule; it is always on.
