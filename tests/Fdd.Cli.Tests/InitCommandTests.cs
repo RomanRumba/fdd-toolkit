@@ -178,12 +178,15 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void The_default_database_is_per_project_folder_and_outside_it()
     {
-        var a = InitCommand.DefaultDatabasePath(@"C:\data", @"C:\Repos\shop");
-        var b = InitCommand.DefaultDatabasePath(@"C:\data", @"C:\Other\shop");
+        // A rooted path on this operating system: C:\ on Windows, / on Linux and macOS.
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var data = Path.Combine(root, "data");
+        var a = InitCommand.DefaultDatabasePath(data, Path.Combine(root, "Repos", "shop"));
+        var b = InitCommand.DefaultDatabasePath(data, Path.Combine(root, "Other", "shop"));
 
-        Assert.Equal(a, InitCommand.DefaultDatabasePath(@"C:\data", @"C:\REPOS\SHOP"));
+        Assert.Equal(a, InitCommand.DefaultDatabasePath(data, Path.Combine(root, "REPOS", "SHOP")));
         Assert.NotEqual(a, b);
-        Assert.StartsWith(Path.Combine(@"C:\data", "shop-"), a);
+        Assert.StartsWith(Path.Combine(data, "shop-"), a);
     }
 
     private static async Task<ProjectSettings> Settings(FddDbContext db, Guid projectId) =>

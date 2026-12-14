@@ -12,10 +12,12 @@ public sealed class ConfigurationTests
         var project = Guid.CreateVersion7();
         var person = Guid.CreateVersion7();
 
+        // A rooted path on this operating system: C:\ on Windows, / on Linux and macOS.
+        var database = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "data", "fdd.db");
         var options = FddServerOptions.From(Configuration(
-            ["--db", @"C:\data\fdd.db", "--project", project.ToString(), "--person", person.ToString()]));
+            ["--db", database, "--project", project.ToString(), "--person", person.ToString()]));
 
-        Assert.Equal(new DatabaseSettings(DatabaseProvider.Sqlite, @"C:\data\fdd.db"), options.Database);
+        Assert.Equal(new DatabaseSettings(DatabaseProvider.Sqlite, database), options.Database);
         Assert.Equal(project, options.ProjectId);
         Assert.Equal(person, options.PersonId);
     }
