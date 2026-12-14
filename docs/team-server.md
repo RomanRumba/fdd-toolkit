@@ -426,10 +426,32 @@ it, and start the service.
 
 4. Start the service. It applies any new database migrations as it starts. Check `/health` for the new version.
 
-Then one person updates their own `fdd` CLI, runs `fdd skills --update` in the repository, and commits the result:
-the skill files and `.fdd-templates.json`. A skill someone changed is kept, with the new version next to it as
-`SKILL.md.new` to merge. Teammates get the new skills with their next pull. Their agents always use the server's
-tools, so the tools need no update on their machines. `CHANGELOG.md` lists what changed in each version.
+Then one person installs the same version of the `fdd` CLI, runs `fdd update` in the repository, and commits the
+result: the skill files, `.fdd-templates.json`, and `.mcp.json`, which now sends the new version to the server
+(`X-Fdd-Version`). A skill someone changed is kept, with the new version next to it as `SKILL.md.new` to merge.
+Teammates get the new skills with their next pull. Their agents always use the server's tools, so the tools need no
+update on their machines. `CHANGELOG.md` lists what changed in each version.
+
+The server refuses a project whose `.mcp.json` names another major.minor version, with a message that says how to fix
+it. Thus a teammate with old skills sees the problem at once, and does not call tools that changed.
+
+## Downgrading
+
+Only the newer toolkit knows its migrations, so the database goes back first:
+
+1. Back up the database, and stop the service.
+2. With the newer `fdd` CLI, see what the downgrade undoes and which data it deletes:
+
+   ```powershell
+   fdd downgrade --to 0.16.0 --db-provider sqlserver --db "<connection string>"
+   ```
+
+3. Run it again with `--yes`.
+4. Install the older tools with `dotnet tool update ... --version <older> --allow-downgrade`, and start the service.
+5. One person runs `fdd update` with the older CLI in the repository and commits the result.
+
+To go back to the backup instead, restore it with the database server's own tools (SQL Server, PostgreSQL), or with
+`fdd restore --from <backup> --db <file> --yes` for SQLite. Changes made after the backup are lost.
 
 ## Security checklist
 

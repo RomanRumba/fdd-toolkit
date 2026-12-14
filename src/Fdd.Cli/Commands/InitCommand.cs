@@ -87,8 +87,8 @@ internal static class InitCommand
 
         FddDatabase.PrepareLocation(database!);
         await using var services = CliServices.For(database!);
-        await using (var scope = services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<FddDbContext>().Database.MigrateAsync(ct);
+        if ((await CliServices.UpgradeAsync(services, database!, ct)).Problem is { } schemaProblem)
+            return Fail(env, [schemaProblem]);
 
         Result<InitializedProject> created;
         await using (var scope = services.CreateAsyncScope())
@@ -120,6 +120,17 @@ internal static class InitCommand
             "--project", created.Value.ProjectId.ToString(),
             "--person", created.Value.PersonId.ToString(),
         ]);
+        // The installed tool starts from a copy of its version, so a later upgrade never finds it locked by a session.
+        if (installed is not null)
+        {
+            var (runtime, _) = await ServerRuntimes.InstallAsync(env, ct);
+            if (runtime is not null && runtime.Version == Core.Persistence.Versions.FddVersion.Current)
+            {
+                mcpJson.SetFddLaunch(ServerCommand, runtime.Entry);
+                ServerRuntimes.Register(env, directory, runtime.Entry);
+                serverCommand = $"{ServerCommand} {runtime.Version} (a copy in {Path.GetDirectoryName(runtime.Entry)})";
+            }
+        }
 
         await env.Out.WriteLineAsync(
             $"""

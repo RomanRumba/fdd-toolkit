@@ -1395,6 +1395,31 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.ToTable("OutboxMessages", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Persistence.Versions.ToolkitVersionUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LastMigration")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("UsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Version");
+
+                    b.ToTable("FddVersions", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Classes.ClassChange", b =>
                 {
                     b.HasOne("Fdd.Core.Domain.Classes.ClassProfile", null)

@@ -1395,6 +1395,31 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.ToTable("OutboxMessages", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Persistence.Versions.ToolkitVersionUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LastMigration")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Version");
+
+                    b.ToTable("FddVersions", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Classes.ClassChange", b =>
                 {
                     b.HasOne("Fdd.Core.Domain.Classes.ClassProfile", null)

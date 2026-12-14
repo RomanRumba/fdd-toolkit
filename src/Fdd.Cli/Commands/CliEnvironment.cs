@@ -16,7 +16,8 @@ internal sealed record CliEnvironment(
     Func<string, string?>? PathLookup = null,
     Func<string, string?>? EnvironmentVariable = null,
     Func<HttpMessageHandler>? HttpHandler = null,
-    Func<AgentSession, CancellationToken, Task<int?>>? AgentSessionRunner = null)
+    Func<AgentSession, CancellationToken, Task<int?>>? AgentSessionRunner = null,
+    Func<string, CancellationToken, Task<(ServerRuntime? Runtime, string? Problem)>>? RuntimeInstaller = null)
 {
     /// <summary>Runs one agent session to its end: its exit code, or null when it ran out of time and was stopped.</summary>
     public Task<int?> RunAgentSession(AgentSession session, CancellationToken ct) =>

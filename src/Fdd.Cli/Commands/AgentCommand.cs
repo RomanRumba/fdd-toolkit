@@ -66,6 +66,11 @@ internal static class AgentCommand
         }
 
         await using var services = CliServices.For(database, projectId, personId, env.ConfigureServices);
+        if (await CliServices.SchemaProblemAsync(services, ct) is { } schemaProblem)
+        {
+            await env.Error.WriteLineAsync($"fdd agent: {schemaProblem}");
+            return 1;
+        }
         var projectDirectory = Path.GetFullPath(args["dir"] ?? env.CurrentDirectory);
         return action switch
         {

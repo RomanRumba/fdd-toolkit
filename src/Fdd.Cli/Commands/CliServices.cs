@@ -1,6 +1,7 @@
 using Fdd.Core;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Persistence;
+using Fdd.Core.Persistence.Versions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,30 @@ internal static class CliServices
     /// <summary>Acting as the project's local person, with their roles from the database, like the MCP server does.</summary>
     public static ServiceProvider For(DatabaseSettings database, Guid projectId, Guid personId, Action<IServiceCollection>? configure = null) =>
         Build(database, services => services.AddScoped<ICurrentUser>(sp => new LocalPerson(sp.GetRequiredService<FddDbContext>(), projectId, personId)), configure);
+
+    /// <summary>
+    /// Upgrades the database to this toolkit's schema (a copy of a SQLite file first) and records this version.
+    /// Returns a problem instead when a newer toolkit changed the database.
+    /// </summary>
+    public static async Task<(UpgradeResult? Result, string? Problem)> UpgradeAsync(ServiceProvider services, DatabaseSettings database, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        try
+        {
+            return (await FddSchema.UpgradeAsync(scope.ServiceProvider.GetRequiredService<FddDbContext>(), database, DateTime.UtcNow, ct), null);
+        }
+        catch (FddSchemaTooNewException e)
+        {
+            return (null, e.Message);
+        }
+    }
+
+    /// <summary>The guard for commands that only read and write data: null when this toolkit knows the database's schema.</summary>
+    public static async Task<string?> SchemaProblemAsync(ServiceProvider services, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await FddSchema.CheckAsync(scope.ServiceProvider.GetRequiredService<FddDbContext>(), ct);
+    }
 
     private static ServiceProvider Build(DatabaseSettings database, Action<IServiceCollection> addUser, Action<IServiceCollection>? configure)
     {

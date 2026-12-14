@@ -1,15 +1,38 @@
 # Changelog
 
 Each version of the FDD Toolkit: the `fdd` CLI (`Fdd.Toolkit`) and the `fdd-mcp` server (`Fdd.Toolkit.Server`) share
-one version number. Upgrade both together:
+one version number. Upgrade both together, then bring each project to the new version:
 
 ```powershell
 dotnet tool update -g Fdd.Toolkit
 dotnet tool update -g Fdd.Toolkit.Server
+fdd update
 ```
 
-The server upgrades its database when it starts. In each project, run `fdd skills --update` to bring the skill files
-to the new version (from 0.14.0 on).
+Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
+
+## 0.16.0
+
+Last migration: `ToolkitVersions`. A downgrade to 0.15.0 deletes only the `FddVersions` table (the record of versions).
+
+### Added
+- **`fdd update`:** brings a project to the installed toolkit version, up or down. It checks that `fdd` and `fdd-mcp`
+  are the same version, points `.mcp.json` at a copy of the server, upgrades the database after a copy, records the
+  version, updates the skills, and deletes server copies that no project uses.
+- **The server runs from a copy of its version** (`fdd-mcp install-runtime`, in `%LOCALAPPDATA%\fdd\runtime`). An
+  installed tool is never locked by a session, so an upgrade or a downgrade works while sessions run. `fdd init` sets
+  up new projects this way.
+- **`fdd downgrade --to <version> [--yes]`:** undoes migrations with their own Down steps, after a copy of a SQLite
+  database. Without `--yes` it shows the migrations and the tables and columns with data that it deletes.
+- **`fdd restore --from <backup> [--yes]`:** puts a SQLite copy back, after a copy of the current database.
+- **The database records each toolkit version that used it** (table `FddVersions`), with its last migration.
+- **Protection against a newer database:** the server and the CLI refuse a database with a migration that they do not
+  know, and name the newer version and the fix.
+- **Team mode version check:** `.mcp.json` sends `X-Fdd-Version`. The team server refuses another major.minor version
+  with a message that says how to fix it.
+- **`scripts/install-local.ps1`:** builds and installs the tools from the repository. Each build has its own version
+  (`0.16.0-dev.<time>`), so dotnet never installs an old build from its cache.
+- `fdd --version` and `fdd-mcp --version`.
 
 ## 0.15.0
 

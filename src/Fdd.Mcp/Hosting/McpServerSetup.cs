@@ -1,3 +1,4 @@
+using Fdd.Core.Persistence.Versions;
 using Fdd.Core;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Persistence;
@@ -76,22 +77,26 @@ internal static class McpServerSetup
             .WithToolsFromAssembly(typeof(McpServerSetup).Assembly);
     }
 
-    /// <summary>Creates a SQLite file's folder, then applies any pending migrations (SQL Server: creates the database too).</summary>
+    /// <summary>
+    /// Creates a SQLite file's folder, then applies any pending migrations (SQL Server: creates the database too),
+    /// after a copy of an existing SQLite file. Refuses a database that a newer toolkit changed.
+    /// </summary>
     public static async Task MigrateAsync(IServiceProvider services, DatabaseSettings database, CancellationToken ct)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FddDbContext>();
-        FddDatabase.PrepareLocation(database);
-        // Before migrations change an existing SQLite file, keep a copy, so a failed upgrade can be undone.
-        if (database.IsSqlite && File.Exists(database.Database) && (await db.Database.GetPendingMigrationsAsync(ct)).Any()
-            && (await db.Database.GetAppliedMigrationsAsync(ct)).Any())
+        var now = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        UpgradeResult result;
+        try
         {
-            var now = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcDateTime;
-            var backup = await FddBackup.BeforeMigrationAsync(database, now, ct);
-            if (backup is not null)
-                await Console.Error.WriteLineAsync($"fdd-mcp: copied the database to {backup} before upgrading it.");
+            result = await FddSchema.UpgradeAsync(db, database, now, ct);
         }
-        await db.Database.MigrateAsync(ct);
+        catch (FddSchemaTooNewException e)
+        {
+            throw new FddConfigurationException([e.Message]);
+        }
+        if (result.Backup is not null)
+            await Console.Error.WriteLineAsync($"fdd-mcp: copied the database to {result.Backup} before upgrading it.");
     }
 
     /// <summary>

@@ -25,6 +25,8 @@ internal static class ServerDatabase
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FddDbContext>();
+        if (await Fdd.Core.Persistence.Versions.FddSchema.CheckAsync(db, ct) is { } schemaProblem)
+            return (null, schemaProblem);
         var projects = await db.Projects.AsNoTracking().Select(p => new { p.Id, p.Name }).ToListAsync(ct);
 
         if (wanted is not null)

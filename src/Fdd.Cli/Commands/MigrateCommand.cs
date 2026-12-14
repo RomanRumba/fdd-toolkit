@@ -44,23 +44,21 @@ internal static class MigrateCommand
         }
 
         await using var services = CliServices.For(database);
-        await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<FddDbContext>();
-
-        var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
-        if (pending.Count == 0)
+        var (result, schemaProblem) = await CliServices.UpgradeAsync(services, database, ct);
+        if (result is null)
+        {
+            await env.Error.WriteLineAsync($"fdd migrate: {schemaProblem}");
+            return 1;
+        }
+        if (result.Applied.Count == 0)
         {
             await env.Out.WriteLineAsync($"{FddDatabase.Describe(database)} is up to date.");
             return 0;
         }
-
-        if ((await db.Database.GetAppliedMigrationsAsync(ct)).Any()
-            && await FddBackup.BeforeMigrationAsync(database, DateTime.UtcNow, ct) is { } backup)
-            await env.Out.WriteLineAsync($"Copied the database to {backup} first.");
-
-        await db.Database.MigrateAsync(ct);
-        await env.Out.WriteLineAsync($"Applied {pending.Count} migration(s) to {FddDatabase.Describe(database)}:");
-        foreach (var migration in pending)
+        if (result.Backup is not null)
+            await env.Out.WriteLineAsync($"Copied the database to {result.Backup} first.");
+        await env.Out.WriteLineAsync($"Applied {result.Applied.Count} migration(s) to {FddDatabase.Describe(database)}:");
+        foreach (var migration in result.Applied)
             await env.Out.WriteLineAsync($"  {migration}");
         return 0;
     }

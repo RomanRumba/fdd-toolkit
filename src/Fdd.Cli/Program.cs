@@ -14,8 +14,11 @@ namespace Fdd.Cli
 
             Commands:
               init        Set up the toolkit for the project in this folder.
+              update      Bring this project to the installed toolkit version (database, server, skills).
+              downgrade   Bring the database back to an older toolkit version (run it with the newer one).
               migrate     Upgrade the project's database to the current schema.
               backup      Copy the project's SQLite database (safe while the server runs).
+              restore     Put a copy of the project's SQLite database back.
               skills      Install skill files and setup documents this project is missing.
               connection  Add, list or update connections to external systems (secrets stay out of the AI).
               key         Create an encryption key for connection credentials.
@@ -30,10 +33,7 @@ namespace Fdd.Cli
             """;
 
         /// <summary>The toolkit's version, from the package version set in Directory.Build.props.</summary>
-        public static string Version =>
-            typeof(Cli).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0]
-            ?? "unknown";
+        public static string Version => Fdd.Core.Persistence.Versions.FddVersion.Current;
 
         public static async Task<int> Run(string[] rawArgs, CliEnvironment env, CancellationToken ct)
         {
@@ -55,6 +55,21 @@ namespace Fdd.Cli
                     return 0;
                 case "init":
                     return await InitCommand.Run(args, env, ct);
+                case "update" when args.Has("help"):
+                    await env.Out.WriteLineAsync(UpdateCommand.Help);
+                    return 0;
+                case "update":
+                    return await UpdateCommand.Run(args, env, ct);
+                case "downgrade" when args.Has("help"):
+                    await env.Out.WriteLineAsync(DowngradeCommand.Help);
+                    return 0;
+                case "downgrade":
+                    return await DowngradeCommand.Run(args, env, ct);
+                case "restore" when args.Has("help"):
+                    await env.Out.WriteLineAsync(RestoreCommand.Help);
+                    return 0;
+                case "restore":
+                    return await RestoreCommand.Run(args, env, ct);
                 case "migrate" when args.Has("help"):
                     await env.Out.WriteLineAsync(MigrateCommand.Help);
                     return 0;

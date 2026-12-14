@@ -34,6 +34,22 @@ internal sealed class CliTestBed : IDisposable
     /// <summary>Where an installed fdd-mcp tool is on the PATH; null as if it were not installed.</summary>
     public string? InstalledServer { get; set; }
 
+    /// <summary>Stands in for `fdd-mcp install-runtime`; null runs the installed tool (none in tests: no copy).</summary>
+    public Func<string, CancellationToken, Task<(ServerRuntime? Runtime, string? Problem)>>? RuntimeInstaller { get; set; }
+
+    /// <summary>
+    /// A RuntimeInstaller that makes a server copy of <paramref name="version"/> under the runtime root, as fdd-mcp
+    /// install-runtime does.
+    /// </summary>
+    public void FakeServerOfVersion(string version) => RuntimeInstaller = (root, _) =>
+    {
+        var folder = Path.Combine(root, version);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "fdd-mcp.dll"), "stand-in");
+        File.WriteAllText(Path.Combine(folder, ".complete"), version);
+        return Task.FromResult<(ServerRuntime?, string?)>((new ServerRuntime(version, Path.Combine(folder, "fdd-mcp.dll")), null));
+    };
+
     /// <summary>What the hidden prompt returns.</summary>
     public string? Secret { get; set; }
 
@@ -76,7 +92,8 @@ internal sealed class CliTestBed : IDisposable
             command => command == "fdd-mcp" ? InstalledServer : null,
             name => Variables.TryGetValue(name, out var value) ? value : null,
             HttpHandler,
-            AgentSession);
+            AgentSession,
+            RuntimeInstaller);
         return await Cli.Run(args, env, TestContext.Current.CancellationToken);
     }
 

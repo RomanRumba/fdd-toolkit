@@ -47,6 +47,7 @@ public sealed class FddDbContext(DbContextOptions<FddDbContext> options, TimePro
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<Versions.ToolkitVersionUse> ToolkitVersions => Set<Versions.ToolkitVersionUse>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

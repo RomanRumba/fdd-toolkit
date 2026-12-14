@@ -48,6 +48,11 @@ internal static class ConnectionCommand
         }
 
         await using var services = CliServices.For(database, projectId, personId, env.ConfigureServices);
+        if (await CliServices.SchemaProblemAsync(services, ct) is { } schemaProblem)
+        {
+            await env.Error.WriteLineAsync($"fdd connection: {schemaProblem}");
+            return 1;
+        }
         return action switch
         {
             "add" => await Add(args, env, services, ct),

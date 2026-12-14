@@ -41,7 +41,11 @@ internal sealed class McpJsonFile(string projectDirectory)
     {
         ["type"] = "http",
         ["url"] = url,
-        ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {token}" },
+        ["headers"] = new JsonObject
+        {
+            ["Authorization"] = $"Bearer {token}",
+            [VersionHeader] = Fdd.Core.Persistence.Versions.FddVersion.Current,
+        },
     });
 
     /// <summary>
@@ -59,6 +63,66 @@ internal sealed class McpJsonFile(string projectDirectory)
         args[index + 1] = personId.ToString();
         return new JsonObject { ["mcpServers"] = new JsonObject { [ServerKey] = entry } }.ToJsonString(Indented);
     }
+
+    /// <summary>
+    /// The server copy that the fdd entry starts (dotnet &lt;runtime&gt;\fdd-mcp.dll), or null when it starts another
+    /// command, such as the installed fdd-mcp tool or a server that --server named.
+    /// </summary>
+    public string? ReadRuntimeEntry()
+    {
+        var entry = ReadServers()?[ServerKey];
+        if (entry?["command"]?.GetValue<string>() != DotnetCommand)
+            return null;
+        var first = entry["args"]?.AsArray().FirstOrDefault()?.GetValue<string>();
+        return first is not null && first.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? first : null;
+    }
+
+    /// <summary>The command of the fdd entry (local mode), or null.</summary>
+    public string? ReadFddCommand() => ReadServers()?[ServerKey]?["command"]?.GetValue<string>();
+
+    /// <summary>
+    /// Changes only how the server starts and keeps its arguments: with <paramref name="runtimeEntry"/>, as
+    /// dotnet &lt;runtimeEntry&gt;; without it, as <paramref name="command"/> (for example the installed fdd-mcp tool).
+    /// </summary>
+    public void SetFddLaunch(string command, string? runtimeEntry)
+    {
+        var root = ReadRoot();
+        if (root["mcpServers"]?[ServerKey] is not JsonObject entry)
+            throw new InvalidOperationException($"{Path} registers no fdd server.");
+        var args = entry["args"] as JsonArray ?? [];
+        if (ReadRuntimeEntry() is not null && args.Count > 0)
+            args.RemoveAt(0);
+        var values = args.Select(a => a?.GetValue<string>()).ToList();
+        if (runtimeEntry is not null)
+            values.Insert(0, runtimeEntry);
+        entry["command"] = runtimeEntry is not null ? DotnetCommand : command;
+        entry["args"] = new JsonArray(values.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
+        File.WriteAllText(Path, root.ToJsonString(Indented) + Environment.NewLine);
+    }
+
+    /// <summary>Team mode: sets one header of the fdd entry and keeps the others.</summary>
+    public void SetFddHeader(string name, string value)
+    {
+        var root = ReadRoot();
+        if (root["mcpServers"]?[ServerKey] is not JsonObject entry)
+            throw new InvalidOperationException($"{Path} registers no fdd server.");
+        if (entry["headers"] is not JsonObject headers)
+        {
+            headers = new JsonObject();
+            entry["headers"] = headers;
+        }
+        headers[name] = value;
+        File.WriteAllText(Path, root.ToJsonString(Indented) + Environment.NewLine);
+    }
+
+    public const string DotnetCommand = "dotnet";
+
+    /// <summary>The header that tells a team server which toolkit version the project's skills are for.</summary>
+    public const string VersionHeader = "X-Fdd-Version";
+
+    private JsonObject ReadRoot() => File.Exists(Path)
+        ? JsonNode.Parse(File.ReadAllText(Path)) as JsonObject ?? throw new InvalidDataException($"{Path} is not a JSON object.")
+        : new JsonObject();
 
     /// <summary>The fdd entry's url (team mode), or null.</summary>
     public string? ReadFddUrl() => ReadServers()?[ServerKey]?["url"]?.GetValue<string>();

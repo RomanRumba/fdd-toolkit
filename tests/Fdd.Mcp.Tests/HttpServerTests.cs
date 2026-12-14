@@ -44,6 +44,26 @@ public sealed class HttpServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_project_set_up_for_another_major_minor_version_is_refused_with_the_fix()
+    {
+        var token = await _server.AddPerson(_project, "Ann", BuiltInRoles.Developer);
+        var current = Fdd.Core.Persistence.Versions.FddVersion.Current;
+
+        var same = _server.Http(token);
+        same.DefaultRequestHeaders.Add("X-Fdd-Version", Fdd.Core.Persistence.Versions.FddVersion.MajorMinor(current) + ".99");
+        Assert.Equal(HttpStatusCode.OK, (await same.GetAsync("/whoami", Ct)).StatusCode);
+
+        var older = _server.Http(token);
+        older.DefaultRequestHeaders.Add("X-Fdd-Version", "0.1.0");
+        var response = await older.GetAsync("/whoami", Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("error").GetString();
+        Assert.Contains("This project uses FDD Toolkit 0.1.0", error);
+        Assert.Contains("run fdd update", error);
+    }
+
+    [Fact]
     public async Task Whoami_names_the_person_project_and_roles_of_the_token()
     {
         var token = await _server.AddPerson(_project, "Ann", BuiltInRoles.Developer, BuiltInRoles.Stakeholder);

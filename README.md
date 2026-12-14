@@ -152,8 +152,54 @@ model, the people, the rules and the connections.
 
 **5. Start your first feature** with `/new-feature <your idea>`. On a new project, start with the walking skeleton.
 
-**To upgrade**, run `dotnet pack` again, then `dotnet tool update` with the same arguments, then `fdd skills --update`
-in each project. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+**To upgrade**, see [Upgrade and downgrade](#upgrade-and-downgrade). [CHANGELOG.md](CHANGELOG.md) lists what changed
+in each version.
+
+## Upgrade and downgrade
+
+`.mcp.json` does not start the installed `fdd-mcp` tool. It starts a copy of the server in a folder of its version
+(`%LOCALAPPDATA%\fdd\runtime\<version>\`). So you can install a new version while Claude Code sessions run. Each
+open session keeps its version until you start it again.
+
+**Upgrade.** Install both tools at the new version, then run `fdd update` in each project:
+
+```powershell
+dotnet tool update -g Fdd.Toolkit
+```
+```powershell
+dotnet tool update -g Fdd.Toolkit.Server
+```
+```powershell
+fdd update
+```
+
+`fdd update` does these steps:
+1. It checks that `fdd` and `fdd-mcp` are the same version. If they are not, it changes nothing.
+2. It copies the server to its version folder, and points `.mcp.json` at that copy.
+3. It copies a SQLite database to a `backups` folder, upgrades the database, and records the version in it.
+4. It updates the skills and setup documents. A file that you changed is kept, and the new version is written next to
+   it as `.new`.
+5. It deletes old server copies that no project uses. It names the copies that open sessions still use.
+
+From this repository, `./scripts/install-local.ps1 [-Project <folder>]` builds and installs the tools in one step. Each
+build gets its own version (`0.16.0-dev.<time>`), so dotnet never installs an old build from its cache.
+
+**Downgrade.** Only the newer toolkit knows its migrations. Thus you bring the database back **before** you install the
+older version:
+
+1. Close the Claude Code sessions of the project.
+2. `fdd downgrade --to 0.15.0` shows the migrations that it undoes, and the data that this deletes. It changes nothing.
+3. `fdd downgrade --to 0.15.0 --yes` copies a SQLite database first, then undoes the migrations. It points
+   `.mcp.json` back at the installed tool.
+4. Install the older tools, then run `fdd update` (or `fdd skills --update` before 0.16.0). The command shows how.
+
+**Restore a copy.** `fdd restore --from <backup> --yes` puts a SQLite copy back, for example the copy that an upgrade
+made. Changes made after that copy are lost. The current database is copied first, so you can undo the restore.
+
+**Protection.** A toolkit never opens a database that a newer toolkit changed. It refuses to start, and the message
+names the newer version and the fix. In team mode, `.mcp.json` tells the server which version the project's skills are
+for (`X-Fdd-Version`). The server refuses a project with another major.minor version, and the message says how to fix
+it.
 
 ## What do I type?
 
@@ -335,8 +381,11 @@ commands with `--command` or `FDD_AGENT_COMMAND`. In team mode, add agents with 
 | `fdd init` | Set up the project in this folder (local mode). |
 | `fdd join --url <server>` | Connect the project in this folder to a team server. |
 | `fdd skills [--update]` | Install the skill files and setup documents this project is missing. With `--update`, also bring them to this version: files nobody changed are replaced, changed ones are kept with the new version next to them as `.new`. |
+| `fdd update` | Bring this project to the installed toolkit version: the server copy that `.mcp.json` starts, the database and the skills. See [Upgrade and downgrade](#upgrade-and-downgrade). |
+| `fdd downgrade --to <version> [--yes]` | Bring the database back to an older toolkit version. Run it with the newer toolkit, before you install the older one. |
+| `fdd restore --from <backup> [--yes]` | Put a copy of the SQLite database back, after a copy of the current one. |
 | `fdd migrate` | Upgrade the local database to the current schema. A SQLite file is copied to a `backups` folder next to it first (the server does the same when it upgrades the database at start). |
-| `fdd backup [--out <file>]` | Copy the SQLite database, also while the server runs. To restore, stop your AI agent, copy the backup over the database file, and delete any -wal and -shm files next to it. SQL Server and PostgreSQL are backed up with their own tools. |
+| `fdd backup [--out <file>]` | Copy the SQLite database, also while the server runs. `fdd restore` puts a copy back. SQL Server and PostgreSQL are backed up with their own tools. |
 | `fdd connection add \| secret \| list` | Connections to Azure DevOps, GitHub, Jira, Slack or an attachments folder. Secrets are typed at a hidden prompt. |
 | `fdd key` | Create the encryption key for connection secrets (`FDD_ENCRYPTION_KEY`). |
 | `fdd agent add \| list \| run` | AI agents in local mode. `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. |
@@ -378,8 +427,13 @@ Start Claude Code in the folder that has `.mcp.json`, and approve the `fdd` serv
 `fdd-mcp` is installed: `dotnet tool list -g`.
 
 **An upgrade says "Access to the path ... is denied".**
-A running Claude Code session uses `fdd-mcp`, so Windows locks its files. Close all sessions that use FDD, then
-install again. Start a new session after the upgrade: a session that runs keeps the old server.
+A session that was set up before 0.16.0 runs the installed `fdd-mcp` tool, so Windows locks its files. Close the
+sessions that use FDD, install again, then run `fdd update` in each project. After that, sessions run a copy of the
+server, and this does not happen again.
+
+**The server does not start: "The database was changed by FDD Toolkit ...".**
+A newer toolkit upgraded the database, and an older toolkit tries to open it. Install the newer version again and run
+`fdd update`. Or, with the newer version, run `fdd downgrade --to <older version>` first.
 
 **The server refuses a step.**
 This is a rule of your project, not an error. The reason names the rule, for example "Someone other than the builder
@@ -424,6 +478,10 @@ After changing the domain model, add a migration for every provider with one nam
 ./scripts/add-migration.ps1 <Name>
 ```
 
+Before a release, add the release and the name of its last migration to `FddVersion.Releases`
+(`src/Fdd.Core/Persistence/Versions/FddVersion.cs`). `fdd downgrade` uses it for a database that the release never
+opened. In the changelog, state the last migration and whether a downgrade deletes data.
+
 EF Core abstracts the model and the queries, but it writes provider-specific column types into migrations. So each
 provider keeps its own: SQLite in `src/Fdd.Core`, SQL Server in `src/Fdd.Persistence.SqlServer`, PostgreSQL in
 `src/Fdd.Persistence.Postgres`.
@@ -435,7 +493,7 @@ provider keeps its own: SQLite in `src/Fdd.Core`, SQL Server in `src/Fdd.Persist
 | `src/Fdd.Cli` | The CLI (`fdd`) and the embedded templates. |
 | `src/Fdd.Persistence.SqlServer` | The SQL Server migrations. |
 | `src/Fdd.Persistence.Postgres` | The PostgreSQL migrations. |
-| `scripts/` | `add-migration.ps1`: a migration for every provider. |
+| `scripts/` | `add-migration.ps1`: a migration for every provider. `install-local.ps1`: build and install the tools from this repository. |
 | `templates/` | The skill files and setup documents installed into projects. |
 | `tests/` | One test project per source project. |
 

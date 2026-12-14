@@ -106,6 +106,7 @@ internal static class HttpHost
 
         var app = builder.Build();
         app.UseRequestSizeLimit(limits);
+        app.UseVersionCheck();
         app.UseAuthentication();
         app.UseRateLimiter(); // after sign-in, so requests count per person
         app.UseAuthorization();

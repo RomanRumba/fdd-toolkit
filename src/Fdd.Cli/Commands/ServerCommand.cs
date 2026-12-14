@@ -64,8 +64,8 @@ internal static class ServerCommand
 
         FddDatabase.PrepareLocation(database!);
         await using var services = CliServices.For(database!, env.ConfigureServices);
-        await using (var scope = services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<FddDbContext>().Database.MigrateAsync(ct);
+        if ((await CliServices.UpgradeAsync(services, database!, ct)).Problem is { } schemaProblem)
+            return Fail(env, [schemaProblem]);
 
         Result<InitializedProject> created;
         await using (var scope = services.CreateAsyncScope())
