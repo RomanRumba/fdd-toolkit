@@ -82,8 +82,7 @@ internal static class ServerRuntimes
         foreach (var folder in Directory.GetDirectories(root))
         {
             var name = Path.GetFileName(folder);
-            var entry = Path.Combine(folder, "fdd-mcp.dll");
-            if (string.Equals(entry, keepEntry, StringComparison.OrdinalIgnoreCase))
+            if (SameFolder(folder, keepEntry))
                 continue;
             if (name.StartsWith('.'))
             {
@@ -92,7 +91,7 @@ internal static class ServerRuntimes
                     TryDelete(folder);
                 continue;
             }
-            var users = registry.Where(r => string.Equals(r.Value, entry, StringComparison.OrdinalIgnoreCase)).Select(r => r.Key).ToList();
+            var users = registry.Where(r => SameFolder(folder, r.Value)).Select(r => r.Key).ToList();
             if (users.Count > 0)
             {
                 results.Add(new OldRuntime(name, false, users, false));
@@ -104,6 +103,9 @@ internal static class ServerRuntimes
         File.WriteAllText(Path.Combine(root, RegistryFile), JsonSerializer.Serialize(registry, new JsonSerializerOptions { WriteIndented = true }));
         return results;
     }
+
+    private static bool SameFolder(string folder, string entry) =>
+        string.Equals(Path.GetFullPath(folder), Path.GetDirectoryName(Path.GetFullPath(entry)), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryDelete(string folder)
     {

@@ -88,6 +88,24 @@ public sealed class UpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_ready_to_run_server_starts_as_its_own_file_and_can_go_back_to_a_dll_and_the_tool()
+    {
+        _bed.InstalledServer = Path.Combine(_bed.ToolDirectory, "installed", "fdd-mcp.exe");
+        _bed.FakeServerOfVersion(FddVersion.Current, "fdd-mcp.exe");
+        Assert.Equal(0, await _bed.Run("init"));
+        var exe = Path.Combine(RuntimeRoot, FddVersion.Current, "fdd-mcp.exe");
+        Assert.Equal(exe, FddEntry()["command"]!.GetValue<string>());
+        Assert.StartsWith("--", Args()[0]);
+        var arguments = Args();
+
+        Assert.Equal(exe, new McpJsonFile(_bed.ProjectDirectory).ReadRuntimeEntry());
+
+        Assert.Equal(0, await _bed.Run("downgrade", "--to", "0.15.0", "--yes"));
+        Assert.Equal("fdd-mcp", FddEntry()["command"]!.GetValue<string>());
+        Assert.Equal(arguments, Args());
+    }
+
+    [Fact]
     public async Task Update_changes_nothing_when_fdd_mcp_is_another_version()
     {
         await InitWithInstalledServer();

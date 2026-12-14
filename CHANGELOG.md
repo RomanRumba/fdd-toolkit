@@ -1,11 +1,10 @@
 # Changelog
 
 Each version of the FDD Toolkit: the `fdd` CLI (`Fdd.Toolkit`) and the `fdd-mcp` server (`Fdd.Toolkit.Server`) share
-one version number. Upgrade both together, then bring each project to the new version:
+one version number. To upgrade, run the install script again, then bring each project to the new version:
 
 ```powershell
-dotnet tool update -g Fdd.Toolkit
-dotnet tool update -g Fdd.Toolkit.Server
+irm https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.ps1 | iex
 fdd update
 ```
 
@@ -16,6 +15,11 @@ Each release states its last migration and whether `fdd downgrade` to the releas
 Last migration: `ToolkitVersions`. A downgrade to 0.15.0 deletes only the `FddVersions` table (the record of versions).
 
 ### Added
+- **Ready-to-run builds on GitHub Releases:** `fdd` and `fdd-mcp` as single files for Windows, Linux and macOS (x64
+  and ARM), with .NET included. `scripts/install.ps1` and `scripts/install.sh` download the build for the computer,
+  check it against `SHA256SUMS`, and put it on the PATH. A version tag (`v*`) starts the release workflow: tests,
+  builds, release.
+- **MIT license** (`LICENSE`).
 - **`fdd update`:** brings a project to the installed toolkit version, up or down. It checks that `fdd` and `fdd-mcp`
   are the same version, points `.mcp.json` at a copy of the server, upgrades the database after a copy, records the
   version, updates the skills, and deletes server copies that no project uses.

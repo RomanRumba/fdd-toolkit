@@ -1,0 +1,123 @@
+# Builds the FDD Toolkit for each operating system and publishes a GitHub release when a version tag is pushed:
+#   git tag v0.16.0 && git push origin v0.16.0
+# Users install it with scripts/install.ps1 (Windows) or scripts/install.sh (Linux, macOS). No .NET is needed.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (SQLite, PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fdd-test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build Fdd.sln -c Release
+      - run: dotnet test --project tests/Fdd.Core.Tests -c Release --no-build
+      - run: dotnet test --project tests/Fdd.Mcp.Tests -c Release --no-build
+      - run: dotnet test --project tests/Fdd.Cli.Tests -c Release --no-build
+      - name: Core tests on PostgreSQL
+        env:
+          FDD_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=fdd-test-only
+        run: dotnet test --project tests/Fdd.Core.Tests -c Release --no-build
+
+  build:
+    name: Build ${{ matrix.rid }}
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: win-arm64, os: windows-latest }
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: linux-arm64, os: ubuntu-latest }
+          # macOS builds run on macOS, so the executables are signed (macOS refuses unsigned ARM executables).
+          - { rid: osx-x64, os: macos-latest }
+          - { rid: osx-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish fdd and fdd-mcp as single files
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for project in Fdd.Cli Fdd.Mcp; do
+            dotnet publish "src/$project" -c Release -r "${{ matrix.rid }}" --self-contained \
+              -p:Version="$version" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Package (Windows)
+        if: startsWith(matrix.rid, 'win-')
+        shell: pwsh
+        run: Compress-Archive -Path out/* -DestinationPath "fdd-$env:VERSION-${{ matrix.rid }}.zip"
+      - name: Package (Linux, macOS)
+        if: ${{ !startsWith(matrix.rid, 'win-') }}
+        run: |
+          chmod +x out/fdd out/fdd-mcp
+          tar -czf "fdd-$VERSION-${{ matrix.rid }}.tar.gz" -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fdd-${{ matrix.rid }}
+          path: fdd-*-${{ matrix.rid }}.*
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          (cd dist && sha256sum fdd-* > SHA256SUMS)
+          # The release notes are this version's section of CHANGELOG.md.
+          awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "CHANGELOG.md has no section '## $version'." >&2; exit 1; fi
+          cat >> notes.md <<'NOTES'
+
+          ## Install
+
+          Windows (PowerShell):
+          ```powershell
+          irm https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.ps1 | iex
+          ```
+
+          Linux and macOS:
+          ```sh
+          curl -fsSL https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.sh | sh
+          ```
+
+          Or download the file for your system below, unpack it to a folder on your PATH, and check it against SHA256SUMS.
+          After an update, run `fdd update` in each project.
+          NOTES
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "FDD Toolkit ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)

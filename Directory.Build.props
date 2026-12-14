@@ -10,6 +10,8 @@
     <!-- One version for all the toolkit's packages. -->
     <VersionPrefix>0.16.0</VersionPrefix>
     <Authors>FDD Toolkit</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/RomanRumba/fdd-toolkit</RepositoryUrl>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts</PackageOutputPath>
   </PropertyGroup>
 </Project>

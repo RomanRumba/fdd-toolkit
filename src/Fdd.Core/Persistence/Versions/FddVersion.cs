@@ -21,6 +21,7 @@ public static class FddVersion
     public static IReadOnlyDictionary<string, string> Releases { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["0.15.0"] = "AgentPeople",
+        ["0.16.0"] = "ToolkitVersions",
     };
 
     /// <summary>"0.16" from "0.16.0-dev.1": the part two versions must share to work together.</summary>

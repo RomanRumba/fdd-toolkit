@@ -34,6 +34,25 @@ public sealed class RuntimeCopyTests : IDisposable
     }
 
     [Fact]
+    public void A_ready_to_run_server_copies_only_its_own_files()
+    {
+        var source = Path.Combine(_folder, "bin");
+        Directory.CreateDirectory(source);
+        var name = RuntimeCopy.EntryName(singleFile: true);
+        File.WriteAllText(Path.Combine(source, name), "server");
+        File.WriteAllText(Path.Combine(source, "fdd-mcp.runtimeconfig.json"), "{}");
+        File.WriteAllText(Path.Combine(source, OperatingSystem.IsWindows() ? "fdd.exe" : "fdd"), "cli");
+        var root = Path.Combine(_folder, "runtime");
+
+        var entry = RuntimeCopy.Install(source, root, "1.2.3", singleFile: true);
+
+        Assert.Equal(Path.Combine(root, "1.2.3", name), entry);
+        Assert.Equal(
+            new[] { ".complete", "fdd-mcp.runtimeconfig.json", name }.Order(),
+            Directory.GetFiles(Path.Combine(root, "1.2.3")).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
     public void An_incomplete_copy_is_made_again()
     {
         var source = Path.Combine(_folder, "tool");

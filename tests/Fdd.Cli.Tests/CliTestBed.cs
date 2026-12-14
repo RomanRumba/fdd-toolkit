@@ -41,13 +41,13 @@ internal sealed class CliTestBed : IDisposable
     /// A RuntimeInstaller that makes a server copy of <paramref name="version"/> under the runtime root, as fdd-mcp
     /// install-runtime does.
     /// </summary>
-    public void FakeServerOfVersion(string version) => RuntimeInstaller = (root, _) =>
+    public void FakeServerOfVersion(string version, string entryName = "fdd-mcp.dll") => RuntimeInstaller = (root, _) =>
     {
         var folder = Path.Combine(root, version);
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "fdd-mcp.dll"), "stand-in");
+        File.WriteAllText(Path.Combine(folder, entryName), "stand-in");
         File.WriteAllText(Path.Combine(folder, ".complete"), version);
-        return Task.FromResult<(ServerRuntime?, string?)>((new ServerRuntime(version, Path.Combine(folder, "fdd-mcp.dll")), null));
+        return Task.FromResult<(ServerRuntime?, string?)>((new ServerRuntime(version, Path.Combine(folder, entryName)), null));
     };
 
     /// <summary>What the hidden prompt returns.</summary>

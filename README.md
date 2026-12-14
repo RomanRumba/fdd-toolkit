@@ -106,7 +106,7 @@ decision was made.
 
 ## Requirements
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download), to install and run the toolkit.
+- Windows, Linux or macOS (x64 or ARM). The ready-to-run builds include .NET, so you do not need to install it.
 - [Claude Code](https://claude.com/claude-code): the desktop app or the `claude` command line tool.
 - [git](https://git-scm.com/), with your name and email set (`git config --global user.name` and `user.email`).
   `fdd init` uses them for your person in the project.
@@ -115,15 +115,25 @@ decision was made.
 
 ## Quick start
 
-**1. Install the toolkit.** From this repository:
+**1. Install the toolkit.** On Windows, in PowerShell:
 
 ```powershell
-dotnet pack -c Release
-dotnet tool install -g Fdd.Toolkit        --add-source artifacts
-dotnet tool install -g Fdd.Toolkit.Server --add-source artifacts
+irm https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.ps1 | iex
 ```
 
-This installs two commands: `fdd` (the CLI) and `fdd-mcp` (the MCP server).
+On Linux or macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.sh | sh
+```
+
+The script downloads the build for your computer from the
+[latest release](https://github.com/RomanRumba/fdd-toolkit/releases/latest), checks it against `SHA256SUMS`, and
+installs two commands: `fdd` (the CLI) and `fdd-mcp` (the MCP server). On Windows they go to `%LOCALAPPDATA%\fdd\bin`,
+on Linux and macOS to `~/.local/bin`. You can also download the file from the release page, and unpack it to a folder
+on your PATH. Open a new terminal after the first install.
+
+To build from the source instead, see [Development](#development).
 
 **2. Set up your project.** In your project's folder:
 
@@ -161,13 +171,10 @@ in each version.
 (`%LOCALAPPDATA%\fdd\runtime\<version>\`). So you can install a new version while Claude Code sessions run. Each
 open session keeps its version until you start it again.
 
-**Upgrade.** Install both tools at the new version, then run `fdd update` in each project:
+**Upgrade.** Run the install script again (it installs the latest release), then run `fdd update` in each project:
 
 ```powershell
-dotnet tool update -g Fdd.Toolkit
-```
-```powershell
-dotnet tool update -g Fdd.Toolkit.Server
+irm https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.ps1 | iex
 ```
 ```powershell
 fdd update
@@ -181,8 +188,8 @@ fdd update
    it as `.new`.
 5. It deletes old server copies that no project uses. It names the copies that open sessions still use.
 
-From this repository, `./scripts/install-local.ps1 [-Project <folder>]` builds and installs the tools in one step. Each
-build gets its own version (`0.16.0-dev.<time>`), so dotnet never installs an old build from its cache.
+If you built the tools from the source, `./scripts/install-local.ps1 [-Project <folder>]` builds and installs them in
+one step. Each build gets its own version (`0.16.0-dev.<time>`), so dotnet never installs an old build from its cache.
 
 **Downgrade.** Only the newer toolkit knows its migrations. Thus you bring the database back **before** you install the
 older version:
@@ -191,7 +198,9 @@ older version:
 2. `fdd downgrade --to 0.15.0` shows the migrations that it undoes, and the data that this deletes. It changes nothing.
 3. `fdd downgrade --to 0.15.0 --yes` copies a SQLite database first, then undoes the migrations. It points
    `.mcp.json` back at the installed tool.
-4. Install the older tools, then run `fdd update` (or `fdd skills --update` before 0.16.0). The command shows how.
+4. Install the older version: `./install.ps1 -Version 0.16.0` (Windows) or `sh install.sh 0.16.0` (Linux, macOS).
+   Then run `fdd update`. Versions before 0.16.0 have no ready-to-run build: build them from the source, and run
+   `fdd skills --update`.
 
 **Restore a copy.** `fdd restore --from <backup> --yes` puts a SQLite copy back, for example the copy that an upgrade
 made. Changes made after that copy are lost. The current database is copied first, so you can undo the restore.
@@ -459,6 +468,17 @@ dotnet build
 dotnet test
 ```
 
+To use the tools that you built, install them as .NET tools (this needs the [.NET 10 SDK](https://dotnet.microsoft.com/download)):
+
+```powershell
+./scripts/install-local.ps1
+```
+
+**A release.** Push a version tag, for example `git tag v0.16.0` and `git push origin v0.16.0`. The workflow
+`.github/workflows/release.yml` runs the tests (SQLite and PostgreSQL), builds single-file programs for Windows,
+Linux and macOS (x64 and ARM), and publishes a GitHub release with `SHA256SUMS` and the version's section of
+`CHANGELOG.md`. A tag with a `-` (for example `v0.17.0-beta.1`) becomes a pre-release.
+
 The tests run the real wiring: commands through the dispatcher on SQLite, the MCP server through a real MCP client
 (over pipes for local mode, over HTTP with tokens for team mode), and the CLI against temporary folders.
 
@@ -493,7 +513,7 @@ provider keeps its own: SQLite in `src/Fdd.Core`, SQL Server in `src/Fdd.Persist
 | `src/Fdd.Cli` | The CLI (`fdd`) and the embedded templates. |
 | `src/Fdd.Persistence.SqlServer` | The SQL Server migrations. |
 | `src/Fdd.Persistence.Postgres` | The PostgreSQL migrations. |
-| `scripts/` | `add-migration.ps1`: a migration for every provider. `install-local.ps1`: build and install the tools from this repository. |
+| `scripts/` | `add-migration.ps1`: a migration for every provider. `install.ps1` and `install.sh`: install a release. `install-local.ps1`: build and install the tools from this repository. |
 | `templates/` | The skill files and setup documents installed into projects. |
 | `tests/` | One test project per source project. |
 
@@ -502,3 +522,7 @@ folder's root; the command or query record and its validator are in `Internal/`,
 callers need no `Internal` using. Commands run through a pipeline: authorization by role,
 validation, the handler, domain events to the outbox, then one save. If someone else saved the same work item in the
 meantime, the command runs again on fresh data.
+
+## License
+
+[MIT](LICENSE): you can use, change and share the toolkit, also in commercial work. Keep the copyright notice.

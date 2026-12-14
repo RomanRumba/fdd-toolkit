@@ -65,37 +65,49 @@ internal sealed class McpJsonFile(string projectDirectory)
     }
 
     /// <summary>
-    /// The server copy that the fdd entry starts (dotnet &lt;runtime&gt;\fdd-mcp.dll), or null when it starts another
-    /// command, such as the installed fdd-mcp tool or a server that --server named.
+    /// The server copy that the fdd entry starts, or null when it starts another command, such as the installed
+    /// fdd-mcp tool or a server that --server named. A copy is either a dll (dotnet &lt;runtime&gt;\fdd-mcp.dll) or a
+    /// ready-to-run file (&lt;runtime&gt;\fdd-mcp.exe) in a folder that fdd-mcp install-runtime marked as complete.
     /// </summary>
     public string? ReadRuntimeEntry()
     {
         var entry = ReadServers()?[ServerKey];
-        if (entry?["command"]?.GetValue<string>() != DotnetCommand)
-            return null;
-        var first = entry["args"]?.AsArray().FirstOrDefault()?.GetValue<string>();
-        return first is not null && first.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? first : null;
+        var command = entry?["command"]?.GetValue<string>();
+        if (command == DotnetCommand)
+        {
+            var first = entry!["args"]?.AsArray().FirstOrDefault()?.GetValue<string>();
+            return first is not null && first.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? first : null;
+        }
+        return command is not null && System.IO.Path.IsPathRooted(command)
+            && File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(command)!, CompleteMarker))
+            ? command
+            : null;
     }
+
+    /// <summary>The file that fdd-mcp install-runtime writes into a complete server copy.</summary>
+    public const string CompleteMarker = ".complete";
 
     /// <summary>The command of the fdd entry (local mode), or null.</summary>
     public string? ReadFddCommand() => ReadServers()?[ServerKey]?["command"]?.GetValue<string>();
 
     /// <summary>
     /// Changes only how the server starts and keeps its arguments: with <paramref name="runtimeEntry"/>, as
-    /// dotnet &lt;runtimeEntry&gt;; without it, as <paramref name="command"/> (for example the installed fdd-mcp tool).
+    /// dotnet &lt;runtimeEntry&gt; for a dll or as the file itself; without it, as <paramref name="command"/> (for
+    /// example the installed fdd-mcp tool).
     /// </summary>
     public void SetFddLaunch(string command, string? runtimeEntry)
     {
+        var startsDll = ReadFddCommand() == DotnetCommand && ReadRuntimeEntry() is not null;
         var root = ReadRoot();
         if (root["mcpServers"]?[ServerKey] is not JsonObject entry)
             throw new InvalidOperationException($"{Path} registers no fdd server.");
-        var args = entry["args"] as JsonArray ?? [];
-        if (ReadRuntimeEntry() is not null && args.Count > 0)
-            args.RemoveAt(0);
-        var values = args.Select(a => a?.GetValue<string>()).ToList();
-        if (runtimeEntry is not null)
+        var values = (entry["args"] as JsonArray ?? []).Select(a => a?.GetValue<string>()).ToList();
+        if (startsDll && values.Count > 0)
+            values.RemoveAt(0);
+        var dll = runtimeEntry is not null && runtimeEntry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        if (dll)
             values.Insert(0, runtimeEntry);
-        entry["command"] = runtimeEntry is not null ? DotnetCommand : command;
+        entry["command"] = dll ? DotnetCommand : runtimeEntry ?? command;
         entry["args"] = new JsonArray(values.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
         File.WriteAllText(Path, root.ToJsonString(Indented) + Environment.NewLine);
     }
