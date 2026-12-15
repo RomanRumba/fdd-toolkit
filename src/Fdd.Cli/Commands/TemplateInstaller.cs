@@ -5,17 +5,6 @@ using System.Text.Json.Nodes;
 
 namespace Fdd.Cli.Commands;
 
-/// <summary>Where an agent looks for skill files. Templates are agent-neutral; only this mapping differs.</summary>
-internal sealed record AgentLayout(string Name, string SkillsDirectory)
-{
-    public static readonly IReadOnlyDictionary<string, AgentLayout> All = new Dictionary<string, AgentLayout>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["claude"] = new("claude", Path.Combine(".claude", "skills")),
-    };
-
-    public const string Default = "claude";
-}
-
 internal sealed record InstallReport(IReadOnlyList<string> Installed, IReadOnlyList<string> Kept);
 
 /// <summary>What an update did, file by file (paths relative to the project).</summary>
@@ -55,25 +44,31 @@ internal static class TemplateInstaller
         .Order(StringComparer.Ordinal)
         .ToList();
 
-    public static string TargetPath(string template, AgentLayout agent) => template switch
+    /// <summary>Where a template goes: a skill to each agent's skills folder (once per folder), a setup document to docs/.</summary>
+    public static IReadOnlyList<string> TargetPaths(string template, IReadOnlyList<AgentProfile> agents) =>
+        template.StartsWith("skills/", StringComparison.Ordinal)
+            ? agents.Select(a => a.SkillsDirectory).Distinct().Select(d => TargetPath(template, d)).ToList()
+            : [TargetPath(template, "")];
+
+    public static string TargetPath(string template, string skillsDirectory) => template switch
     {
         _ when template.StartsWith("skills/", StringComparison.Ordinal) =>
-            Path.Combine(agent.SkillsDirectory, template["skills/".Length..].Replace('/', Path.DirectorySeparatorChar)),
+            Path.Combine(skillsDirectory, template["skills/".Length..].Replace('/', Path.DirectorySeparatorChar)),
         _ when template.StartsWith("docs/", StringComparison.Ordinal) =>
             Path.Combine("docs", template["docs/".Length..].Replace('/', Path.DirectorySeparatorChar)),
         _ => throw new InvalidOperationException($"No install location for template {template}."),
     };
 
     /// <summary>Installs the templates that are missing; keeps every file that exists. Records what it installed.</summary>
-    public static async Task<InstallReport> Install(string projectDirectory, AgentLayout agent, CancellationToken ct)
+    public static async Task<InstallReport> Install(string projectDirectory, IReadOnlyList<AgentProfile> agents, CancellationToken ct)
     {
         var installed = new List<string>();
         var kept = new List<string>();
         var record = await ReadRecord(projectDirectory, ct);
 
         foreach (var template in Templates)
+        foreach (var relative in TargetPaths(template, agents))
         {
-            var relative = TargetPath(template, agent);
             var target = Path.Combine(projectDirectory, relative);
             var content = ReadTemplate(template);
             if (File.Exists(target))
@@ -99,15 +94,15 @@ internal static class TemplateInstaller
     /// file someone changed is kept, and the new version is written next to it as .new for them to merge. A missing
     /// file is added. Setup documents someone filled in are kept as they are.
     /// </summary>
-    public static async Task<UpdateReport> Update(string projectDirectory, AgentLayout agent, CancellationToken ct)
+    public static async Task<UpdateReport> Update(string projectDirectory, IReadOnlyList<AgentProfile> agents, CancellationToken ct)
     {
         var record = await ReadRecord(projectDirectory, ct);
         List<string> added = [], updated = [], changed = [], unknown = [], filledIn = [];
         var upToDate = 0;
 
         foreach (var template in Templates)
+        foreach (var relative in TargetPaths(template, agents))
         {
-            var relative = TargetPath(template, agent);
             var target = Path.Combine(projectDirectory, relative);
             var content = ReadTemplate(template);
             var wanted = Fingerprint(content);
@@ -189,6 +184,45 @@ internal static class TemplateInstaller
             File.Delete(path);
     }
 
+    /// <summary>The AI agents this project uses, as recorded; Claude Code when none is recorded (projects before 0.17).</summary>
+    public static async Task<IReadOnlyList<AgentProfile>> ReadAgents(string projectDirectory, CancellationToken ct) =>
+        (await ReadAgentNames(projectDirectory, ct)).Select(n => AgentProfile.All[n]).ToList();
+
+    /// <summary>Records the AI agents this project uses, with the ones it already had.</summary>
+    public static async Task<IReadOnlyList<AgentProfile>> AddAgents(string projectDirectory, IReadOnlyList<AgentProfile> agents, CancellationToken ct)
+    {
+        var path = Path.Combine(projectDirectory, RecordFile);
+        var root = File.Exists(path) ? TryParse(await File.ReadAllTextAsync(path, ct)) ?? new JsonObject() : new JsonObject();
+        var names = (await ReadAgentNames(projectDirectory, ct, recordedOnly: true))
+            .Concat(agents.Select(a => a.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        root["agents"] = new JsonArray(names.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
+        root["files"] ??= new JsonObject();
+        await File.WriteAllTextAsync(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+        return names.Select(n => AgentProfile.All[n]).ToList();
+    }
+
+    private static async Task<IReadOnlyList<string>> ReadAgentNames(string projectDirectory, CancellationToken ct, bool recordedOnly = false)
+    {
+        var path = Path.Combine(projectDirectory, RecordFile);
+        var recorded = File.Exists(path)
+            ? (TryParse(await File.ReadAllTextAsync(path, ct))?["agents"] as JsonArray)?
+                .Select(a => a?.GetValue<string>()).OfType<string>().Where(AgentProfile.All.ContainsKey).ToList()
+            : null;
+        return recorded is { Count: > 0 } ? recorded : recordedOnly ? [] : [AgentProfile.Default];
+    }
+
+    private static JsonObject? TryParse(string text)
+    {
+        try
+        {
+            return JsonNode.Parse(text) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<Dictionary<string, string>> ReadRecord(string projectDirectory, CancellationToken ct)
     {
         var path = Path.Combine(projectDirectory, RecordFile);
@@ -208,9 +242,11 @@ internal static class TemplateInstaller
 
     private static async Task WriteRecord(string projectDirectory, Dictionary<string, string> record, CancellationToken ct)
     {
+        var agents = await ReadAgentNames(projectDirectory, ct);
         var root = new JsonObject
         {
             ["about"] = "What fdd installed, as a fingerprint per file, so `fdd skills --update` replaces only files nobody changed. Commit it with the skill files.",
+            ["agents"] = new JsonArray(agents.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             ["files"] = new JsonObject(record.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
         };
         await File.WriteAllTextAsync(Path.Combine(projectDirectory, RecordFile),

@@ -17,7 +17,9 @@ internal static class SkillsCommand
                           since it was installed is replaced; a file someone changed is kept, and the new
                           version is written next to it as <file>.new, for you to merge and then delete.
                           Setup documents you filled in are kept as they are.
-          --agent <name>  The agent to install skills for. Default: claude.
+          --agent <a,b>   The AI agents to install skills for and register the fdd server with, added to the
+                          ones the project already uses: claude, codex, gemini, copilot, cursor, opencode.
+                          Default: the agents the project uses (claude when none is recorded).
           --dir <path>    The project folder. Default: the current folder.
 
           What was installed is recorded in .fdd-templates.json; commit it with the skill files.
@@ -31,27 +33,57 @@ internal static class SkillsCommand
             await env.Error.WriteLineAsync($"fdd skills: the folder {directory} does not exist.");
             return 1;
         }
-        if (!TryGetAgent(args, env, out var agent))
+        if (!TryGetAgents(args, env, out var given))
             return 1;
+        var agents = given is null
+            ? await TemplateInstaller.ReadAgents(directory, ct)
+            : await TemplateInstaller.AddAgents(directory, given, ct);
 
         if (args.Has("update"))
-        {
-            await Print(await TemplateInstaller.Update(directory, agent, ct), env);
-            return 0;
-        }
-
-        var report = await TemplateInstaller.Install(directory, agent, ct);
-        await Print(report, env);
+            await Print(await TemplateInstaller.Update(directory, agents, ct), env);
+        else
+            await Print(await TemplateInstaller.Install(directory, agents, ct), env);
+        await PrintConfigs(WriteAgentConfigs(directory, agents), env);
         return 0;
     }
 
-    internal static bool TryGetAgent(CliArgs args, CliEnvironment env, out AgentLayout agent)
+    /// <summary>The agents named with --agent (a comma-separated list), or null when none was named.</summary>
+    internal static bool TryGetAgents(CliArgs args, CliEnvironment env, out IReadOnlyList<AgentProfile>? agents)
     {
-        var name = args["agent"] ?? AgentLayout.Default;
-        if (AgentLayout.All.TryGetValue(name, out agent!))
+        agents = null;
+        if ((args["agent"] ?? args["agents"]) is not { } list)
             return true;
-        env.Error.WriteLine($"fdd: unknown agent \"{name}\". Supported: {string.Join(", ", AgentLayout.All.Keys)}.");
-        return false;
+        var (parsed, problem) = AgentProfile.Parse(list);
+        if (parsed is null)
+        {
+            env.Error.WriteLine($"fdd: {problem}");
+            return false;
+        }
+        agents = parsed;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the fdd server from .mcp.json into the project MCP config of each agent that does not read .mcp.json.
+    /// .mcp.json stays the record that fdd update and fdd agent run read. Returns the files written.
+    /// </summary>
+    internal static IReadOnlyList<string> WriteAgentConfigs(string directory, IReadOnlyList<AgentProfile> agents)
+    {
+        if (new McpJsonFile(directory).ReadFddSpec() is not { } server)
+            return [];
+        var written = new List<string>();
+        foreach (var format in agents.Select(a => a.ProjectFormat).Where(f => f != McpFormat.Claude).Distinct())
+        {
+            McpConfigs.WriteProjectFile(directory, format, server);
+            written.Add(McpConfigs.ProjectFile(format));
+        }
+        return written;
+    }
+
+    private static async Task PrintConfigs(IReadOnlyList<string> files, CliEnvironment env)
+    {
+        if (files.Count > 0)
+            await env.Out.WriteLineAsync($"Registered the fdd server for the other agents in: {string.Join(", ", files)}.");
     }
 
     internal static async Task Print(InstallReport report, CliEnvironment env)

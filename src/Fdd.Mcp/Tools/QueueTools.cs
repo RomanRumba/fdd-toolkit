@@ -29,11 +29,13 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "fixes, builds, bug assessments, designs and analyses. An agent gets only the steps the project allows agents. " +
         "Returns the claim and the skill that does the job (for example 'build': follow /build with the work item id), " +
         "or job null when nothing waits for you. Used by an agent that works alone (the agent-work skill). Developers only.")]
-    public async Task<CallToolResult> NextJob(CancellationToken ct = default)
+    public async Task<CallToolResult> NextJob(
+        [Description("Work item ids to pass over, for example the jobs that a runner already works on. Optional.")] Guid[]? skip = null,
+        CancellationToken ct = default)
     {
         var next = await dispatcher.Query(new FindNextJobQuery(), ct);
         Error? firstRefusal = null;
-        foreach (var job in next.Jobs)
+        foreach (var job in next.Jobs.Where(j => skip is null || !skip.Contains(j.WorkItemId)))
         {
             // Another agent can take the same job between the look and the claim: then try the next one.
             var claimed = await dispatcher.Send(new ClaimJobCommand(job.WorkItemId, job.Job), ct);

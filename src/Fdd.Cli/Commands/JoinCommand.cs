@@ -24,14 +24,15 @@ internal static class JoinCommand
 
           --url <url>      The server, e.g. https://fdd.example.com
           --dir <path>     The project folder. Default: the current folder.
-          --agent <name>   The agent to install skill files for. Default: claude.
+          --agent <a,b>    The AI agents you use: claude, codex, gemini, copilot, cursor, opencode.
+                           Each gets the skills and the fdd server in its own files. Default: claude.
           --force          Replace an existing fdd entry in .mcp.json.
         """;
 
     public static async Task<int> Run(CliArgs args, CliEnvironment env, CancellationToken ct)
     {
         var directory = Path.GetFullPath(args["dir"] ?? env.CurrentDirectory);
-        if (!SkillsCommand.TryGetAgent(args, env, out var agent))
+        if (!SkillsCommand.TryGetAgents(args, env, out var chosen))
             return 1;
         if (ServerUrl(args["url"]) is not { } server)
             return await Fail(env, "Pass --url <server url>, e.g. https://fdd.example.com");
@@ -51,7 +52,10 @@ internal static class JoinCommand
             return await Fail(env, problem!);
 
         mcpJson.WriteFddHttpServer(server + "/mcp", $"${{{TokenVariable}}}");
-        var templates = await TemplateInstaller.Install(directory, agent, ct);
+        var agents = await TemplateInstaller.AddAgents(directory, chosen ?? [AgentProfile.All[AgentProfile.Default]], ct);
+        var templates = await TemplateInstaller.Install(directory, agents, ct);
+        var configs = SkillsCommand.WriteAgentConfigs(directory, agents);
+        var skillFolders = agents.Select(a => a.SkillsDirectory).Distinct().ToList();
         Directory.CreateDirectory(Path.Combine(directory, "docs", "features", "todo"));
 
         var person = me.Value.GetProperty("person");
@@ -63,20 +67,21 @@ internal static class JoinCommand
 
               You        {person.GetProperty("name").GetString()} <{person.GetProperty("email").GetString()}>, roles: {roles}
               Server     registered as "fdd" in {mcpJson.Path}, signing in with ${TokenVariable}
-              Skills     {templates.Installed.Count(p => p.StartsWith(agent.SkillsDirectory, StringComparison.Ordinal))} installed in {agent.SkillsDirectory}, {templates.Kept.Count} existing file(s) kept
+              Agents     {string.Join(", ", agents.Select(a => a.DisplayName))}{(configs.Count > 0 ? $" (also registered in {string.Join(", ", configs)})" : "")}
+              Skills     {templates.Installed.Count(p => skillFolders.Any(f => p.StartsWith(f, StringComparison.Ordinal)))} installed in {string.Join(", ", skillFolders)}, {templates.Kept.Count} existing file(s) kept
 
             """);
         if (!fromVariable)
         {
             await env.Out.WriteLineAsync(
                 OperatingSystem.IsWindows()
-                    ? $"Claude Code reads the token from {TokenVariable}. Save it for your account:  setx {TokenVariable} \"<your token>\"  (then open a new terminal)"
-                    : $"Claude Code reads the token from {TokenVariable}. Add to your shell profile:  export {TokenVariable}=<your token>");
+                    ? $"Your AI agent reads the token from {TokenVariable}. Save it for your account:  setx {TokenVariable} \"<your token>\"  (then open a new terminal)"
+                    : $"Your AI agent reads the token from {TokenVariable}. Add to your shell profile:  export {TokenVariable}=<your token>");
         }
         await env.Out.WriteLineAsync(
             $"""
-            Restart Claude Code in this folder and approve the fdd server when asked.
-            {McpJsonFile.FileName} holds no secrets: commit it, and teammates join by setting their own {TokenVariable}.
+            Restart your AI agent in this folder and approve the fdd server when asked.
+            {McpJsonFile.FileName} and the other agents' MCP files hold no secrets: commit them, and teammates join by setting their own {TokenVariable}.
             """);
         return 0;
     }

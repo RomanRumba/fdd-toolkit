@@ -168,8 +168,9 @@ public sealed partial class TemplateTests : IDisposable
     [Fact]
     public async Task An_unknown_agent_is_refused()
     {
-        Assert.Equal(1, await _bed.Run("skills", "--agent", "copilot"));
-        Assert.Contains("Supported: claude", _bed.Error.ToString());
+        Assert.Equal(1, await _bed.Run("skills", "--agent", "claude,notepad"));
+        Assert.Contains("unknown agent \"notepad\"", _bed.Error.ToString());
+        Assert.Contains("Supported: claude, codex, gemini, copilot, cursor, opencode", _bed.Error.ToString());
     }
 
     [Theory]

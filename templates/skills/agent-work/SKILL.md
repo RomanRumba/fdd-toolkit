@@ -40,7 +40,8 @@ The work item: $ARGUMENTS
 - **Before `submit_for_review`:** build the code and run the tests. Submit only when they pass, and give the result
   in the summary. When they fail and you cannot fix them, comment why, `release_job`, and stop.
 - **Work on a branch.** Commit to the branch you were started on, with the feature's ref in each message. Never push
-  to the main branch, and never merge. Do not commit `.claude/` or `.mcp.json`. Commit before you stop: changes
+  to the main branch, and never merge. Do not commit the skills folders (`.claude/`, `.agents/`) or
+  the MCP config files (`.mcp.json`, `.cursor/`, `.gemini/`, `.codex/`, `opencode.json`). Commit before you stop: changes
   that are not committed stay in the worktree, and nobody reviews them.
 - **Stay in scope.** Change only what the job needs. Do not change settings, people, roles or connections.
 - **Write in ASD-STE100**, in comments and in everything you store.

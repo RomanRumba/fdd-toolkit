@@ -42,6 +42,7 @@ internal static class UpdateCommand
         if (mcp.ReadFddUrl() is { } url)
         {
             mcp.SetFddHeader(McpJsonFile.VersionHeader, FddVersion.Current);
+            await SyncAgentConfigs(env, directory, ct);
             await env.Out.WriteLineAsync($"Team server {url}: .mcp.json now tells it that this project uses {FddVersion.Current}.");
             await env.Out.WriteLineAsync($"The server must run {FddVersion.MajorMinor(FddVersion.Current)}.x. Ask your admin if it refuses the connection.");
             return await Skills(args, env, directory, ct);
@@ -90,6 +91,7 @@ internal static class UpdateCommand
             mcp.SetFddLaunch(InitCommand.ServerCommand, newEntry);
             ServerRuntimes.Register(env, directory, newEntry);
             await env.Out.WriteLineAsync($"Server: .mcp.json starts {newEntry}.");
+            await SyncAgentConfigs(env, directory, ct);
         }
 
         var skills = await Skills(args, env, directory, ct);
@@ -106,9 +108,17 @@ internal static class UpdateCommand
                 else if (old.Version == oldVersion)
                     await env.Out.WriteLineAsync($"Server copy {old.Version} is kept for: {string.Join(", ", old.UsedBy)}. Run fdd update there too.");
             }
-            await env.Out.WriteLineAsync("Start a new Claude Code session in this folder to use the new version.");
+            await env.Out.WriteLineAsync("Start a new AI agent session in this folder to use the new version.");
         }
         return skills;
+    }
+
+    /// <summary>The other agents' MCP files follow .mcp.json, also with --no-skills.</summary>
+    private static async Task SyncAgentConfigs(CliEnvironment env, string directory, CancellationToken ct)
+    {
+        var files = SkillsCommand.WriteAgentConfigs(directory, await TemplateInstaller.ReadAgents(directory, ct));
+        if (files.Count > 0)
+            await env.Out.WriteLineAsync($"Server: also written to {string.Join(", ", files)}.");
     }
 
     private static async Task<int> Skills(CliArgs args, CliEnvironment env, string directory, CancellationToken ct)

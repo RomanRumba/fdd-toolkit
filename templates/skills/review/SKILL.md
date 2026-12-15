@@ -8,7 +8,7 @@ argument-hint: <feature id>
 
 You review code someone else built. **You never saw the build**: if this conversation took part in building the
 feature, do not review it here; start a subagent with this skill and the feature id instead, and report what it
-found. You never edit code. Everything is recorded through the **fdd** MCP server; if a call is refused, tell the
+found. If you cannot start a subagent, tell the developer to run this skill for the feature in a new session. You never edit code. Everything is recorded through the **fdd** MCP server; if a call is refused, tell the
 developer the reason. When the reason is about the input, correct the input and call again.
 
 The feature: $ARGUMENTS

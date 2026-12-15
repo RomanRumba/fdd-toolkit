@@ -2,7 +2,8 @@
 
 Build software with an AI agent, one feature at a time, with a process that stays in control.
 
-The FDD Toolkit adds Feature-Driven Development (FDD) to Claude Code. You tell the agent what you want in plain words.
+The FDD Toolkit adds Feature-Driven Development (FDD) to your AI coding agent: Claude Code, OpenAI Codex CLI, Gemini
+CLI, GitHub Copilot CLI, Cursor CLI or OpenCode. You tell the agent what you want in plain words.
 The agent interviews you, writes the feature down, analyzes it, designs it, builds it and checks it, and after each
 step it tells you the next step. A server keeps the record of every feature, bug, approval and decision, and it
 enforces the rules of your project: who approves, who reviews, and what an AI agent may do alone.
@@ -107,7 +108,8 @@ decision was made.
 ## Requirements
 
 - Windows, Linux or macOS (x64 or ARM). The ready-to-run builds include .NET, so you do not need to install it.
-- [Claude Code](https://claude.com/claude-code): the desktop app or the `claude` command line tool.
+- An AI coding agent that supports MCP and skills (see [Supported AI agents](#supported-ai-agents)), for example
+  [Claude Code](https://claude.com/claude-code).
 - [git](https://git-scm.com/), with your name and email set (`git config --global user.name` and `user.email`).
   `fdd init` uses them for your person in the project.
 - No database server for one person: local mode uses a SQLite file. A team server can also use SQL Server or
@@ -144,9 +146,11 @@ fdd init
 `fdd init` creates the database (outside the repository, under `%LOCALAPPDATA%\fdd`), the project, and you with every
 role, with the settings of the `solo` preset. It registers the server in `.mcp.json`, installs the skills into
 `.claude/skills/`, and installs the setup documents into `docs/`. For a team process from the start, use
-`fdd init --preset small-team`. Run `fdd init --help` for all options.
+`fdd init --preset small-team`. For other agents, name them: `fdd init --agent codex` or
+`fdd init --agent claude,cursor` (see [Supported AI agents](#supported-ai-agents)). Run `fdd init --help` for all
+options.
 
-**3. Open the folder in Claude Code.** Approve the `fdd` server when Claude Code asks.
+**3. Open the folder in your AI agent.** Approve the `fdd` server when the agent asks.
 
 **4. Run `/setup-project`.** Do this before the first feature. It fills in the setup documents: the project
 description, the coding rules, the database overview, the restrictions and the hosting. Then it sets up the domain
@@ -381,7 +385,52 @@ fdd agent run --agent "Reviewer One" --jobs 5
 Each job gets its own session, worktree and branch (`fdd/<ref>`), and a log in `<repository>.agents/logs/`. Use two
 agents: the server does not let an agent review code it built. The default session is Claude Code
 (`claude -p "/agent-work <id>"`), allowed to edit files, use git and call the fdd server; add your build and test
-commands with `--command` or `FDD_AGENT_COMMAND`. In team mode, add agents with `add_person` and give each a token.
+commands with `--command` or `FDD_AGENT_COMMAND`. To use another AI agent CLI, add `--with codex` (or `gemini`,
+`copilot`, `cursor`, `opencode`). Each agent can have its own CLI, for example Claude Code to build and Codex to
+review.
+
+To run agents on a team server, from any machine that can reach the server: an admin adds the agent with `add_person`
+(`agent: true`) and makes it a token on the server with `fdd token create --email <agent's email>`. On the agent's
+machine, in a clone of the repository:
+
+```powershell
+$env:FDD_AGENT_TOKEN = "<the agent's token>"
+fdd agent run --url https://fdd.example.com --jobs 5 --timeout 60
+```
+
+The machine needs no database. When the project folder already has the team server in `.mcp.json` (`fdd join`),
+`--url` is not needed. The runner signs in as the agent, and refuses a token of a human. The token comes from
+`FDD_AGENT_TOKEN` or `--token-file <file>`, never from the command line, and the sessions get it the same way: no file
+holds it. The rules for agents are the same as in local mode, because the server enforces them.
+
+## Supported AI agents
+
+The fdd server is a standard MCP server, and the skills use the open SKILL.md format, so FDD works with each AI agent
+that supports both. `fdd init`, `fdd join` and `fdd skills` take `--agent <a,b,...>`: each agent gets the skills in
+its own folder and the fdd server in its own config file. `.mcp.json` stays the record that `fdd update` and
+`fdd agent run` read; `fdd update` writes the change into the other files too. The project records its agents in
+`.fdd-templates.json`.
+
+| Agent | `--agent` | Skills | MCP config | Headless run (`fdd agent run --with`) | Tried in a real run |
+|---|---|---|---|---|---|
+| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Yes |
+| OpenAI Codex CLI | `codex` | `.agents/skills/` | `.codex/config.toml` | `codex exec`, with `-c mcp_servers.fdd...` | Not yet |
+| Gemini CLI | `gemini` | `.agents/skills/` | `.gemini/settings.json` | `gemini -p`, config from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | Not yet |
+| GitHub Copilot CLI | `copilot` | `.agents/skills/` | `.mcp.json` | `copilot -p`, with `--additional-mcp-config` | Not yet |
+| Cursor CLI | `cursor` | `.agents/skills/` | `.cursor/mcp.json` | `cursor-agent -p`, with the config in the worktree | Not yet |
+| OpenCode | `opencode` | `.agents/skills/` | `opencode.json` | `opencode run`, config from `OPENCODE_CONFIG` | Not yet |
+
+"Not yet" means that FDD writes the files and commands from the agent's documentation, and the tests check them, but
+nobody has done a real run with that agent. If a run fails, `--command` changes the command line, and an issue on
+GitHub helps us fix the profile.
+
+Notes:
+- In team mode, each config refers to the token through an environment variable, in the agent's own syntax
+  (`${FDD_TOKEN}`, `${env:FDD_TOKEN}` or `{env:FDD_TOKEN}`), so the files hold no secrets.
+- Codex reads a project's `.codex/config.toml` only in a folder that you trust. The runner gives Codex the server on
+  the command line, so it does not need that.
+- The slash commands in this README (for example `/design`) are how Claude Code starts a skill. Other agents start the
+  same skill by its name in their own way.
 
 ## CLI
 
@@ -397,7 +446,7 @@ commands with `--command` or `FDD_AGENT_COMMAND`. In team mode, add agents with 
 | `fdd backup [--out <file>]` | Copy the SQLite database, also while the server runs. `fdd restore` puts a copy back. SQL Server and PostgreSQL are backed up with their own tools. |
 | `fdd connection add \| secret \| list` | Connections to Azure DevOps, GitHub, Jira, Slack or an attachments folder. Secrets are typed at a hidden prompt. |
 | `fdd key` | Create the encryption key for connection secrets (`FDD_ENCRYPTION_KEY`). |
-| `fdd agent add \| list \| run` | AI agents in local mode. `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. |
+| `fdd agent add \| list \| run` | AI agents. `add` and `list` in local mode; `run` in local mode or against a team server (`--url`, with the agent's token in `FDD_AGENT_TOKEN`). `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. |
 | `fdd server init` | Set up a project on a team server. |
 | `fdd token create \| list \| revoke` | Personal access tokens on a team server. |
 
@@ -431,8 +480,9 @@ git config --global user.email "you@example.com"
 
 Or give them to this one command: `fdd init --name "Your Name" --email "you@example.com"`.
 
-**Claude Code does not show the `fdd` tools.**
-Start Claude Code in the folder that has `.mcp.json`, and approve the `fdd` server when it asks. Check that
+**The agent does not show the `fdd` tools.**
+Start the agent in the project folder, and approve the `fdd` server when it asks. For an agent other than Claude
+Code, check that the project uses it (`fdd skills --agent <name>` adds it and writes its MCP config). Check that
 `fdd-mcp` is installed: `dotnet tool list -g`.
 
 **An upgrade says "Access to the path ... is denied".**

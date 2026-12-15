@@ -111,5 +111,6 @@ If the feature is in no feature set, call `get_progress` and name the set it fit
 of reason. A project owner or senior developer places it (`/features-list`); do not place it yourself.
 
 Finally, check `get_settings`: when `analysis.criticize-after-analyze` is `true`, start a **fresh** subagent with
-the **criticize** skill and the feature id, and report its findings. Otherwise, tell the developer they can run
+the **criticize** skill and the feature id, and report its findings (if you cannot start a subagent, tell the
+developer to run /criticize in a new session). Otherwise, tell the developer they can run
 /criticize to have the analysis checked.

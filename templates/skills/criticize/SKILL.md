@@ -8,7 +8,8 @@ argument-hint: <feature id>
 
 You check an analysis that someone else made. **You must not grade your own work**: if you helped write this
 analysis earlier in this conversation, do not criticize it here. Start a subagent with this skill and the feature
-id instead, and report what it found.
+id instead, and report what it found. If you cannot start a subagent, tell the developer to run this skill for the
+feature in a new session.
 
 Everything goes through the **fdd** MCP server. If a call is refused, tell the developer the reason.
 

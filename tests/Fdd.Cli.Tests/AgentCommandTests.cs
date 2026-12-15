@@ -130,6 +130,56 @@ public sealed class AgentCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Other_agent_clis_get_the_server_acting_as_the_agent_each_in_its_own_way()
+    {
+        await _bed.Run("agent", "add", "--name", "Builder One");
+        var feature = await AcceptedFeature("Export the orders of a month");
+        var agentId = (await AgentId()).ToString();
+        var sessions = new Dictionary<string, (AgentSession Session, string? Config)>();
+        _bed.AgentSession = (session, _) =>
+        {
+            string? config = session.Command[0] switch
+            {
+                "gemini" => File.ReadAllText(session.Environment!["GEMINI_CLI_SYSTEM_SETTINGS_PATH"]),
+                "opencode" => File.ReadAllText(session.Environment!["OPENCODE_CONFIG"]),
+                "cursor-agent" => File.ReadAllText(Path.Combine(session.WorkingDirectory, ".cursor", "mcp.json")),
+                "copilot" => File.ReadAllText(session.Command.Single(a => a.StartsWith('@'))[1..]),
+                _ => null,
+            };
+            sessions[session.Command[0]] = (session, config);
+            return Task.FromResult<int?>(0);
+        };
+
+        foreach (var with in new[] { "codex", "gemini", "copilot", "cursor", "opencode" })
+            Assert.True(await _bed.Run("agent", "run", "--with", with) == 0, _bed.Error.ToString());
+
+        var codex = sessions["codex"].Session.Command;
+        Assert.Equal(["codex", "exec", "--full-auto"], codex.Take(3));
+        Assert.Contains(codex, a => a.StartsWith("mcp_servers.fdd.args=[", StringComparison.Ordinal) && a.Contains(agentId));
+        Assert.Contains($"for the FDD work item {feature}", codex[^1]);
+        foreach (var name in new[] { "gemini", "copilot", "cursor-agent", "opencode" })
+        {
+            Assert.Contains(agentId, sessions[name].Config); // the session acts as the agent
+            Assert.DoesNotContain(_personId.ToString(), sessions[name].Config);
+        }
+        Assert.Contains("--yolo", sessions["gemini"].Session.Command);
+        Assert.Contains("--approve-mcps", sessions["cursor-agent"].Session.Command);
+        // The cursor file was the runner's: nothing of it is left for review.
+        Assert.NotEqual(0, (await Git.Run(_bed.ProjectDirectory, "rev-parse", "--verify", "--quiet",
+            $"refs/heads/fdd/{WorkItem.RefFor(feature).ToLowerInvariant()}")).ExitCode);
+        Assert.Contains("not yet tried in a real run", _bed.Out.ToString());
+    }
+
+    [Fact]
+    public async Task An_unknown_agent_cli_is_refused()
+    {
+        await _bed.Run("agent", "add", "--name", "Builder One");
+
+        Assert.Equal(2, await _bed.Run("agent", "run", "--with", "notepad"));
+        Assert.Contains("Supported: claude, codex, gemini, copilot, cursor, opencode", _bed.Error.ToString());
+    }
+
+    [Fact]
     public void A_command_line_is_split_on_spaces_outside_quotes()
     {
         Assert.Equal(["claude", "-p", "/agent-work 42", "--mcp-config", "C:\\a b\\mcp.json"],

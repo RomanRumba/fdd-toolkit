@@ -114,6 +114,7 @@ internal static class DowngradeCommand
         {
             mcp.SetFddLaunch(InitCommand.ServerCommand, runtimeEntry: null);
             ServerRuntimes.Register(env, directory, entry: null);
+            SkillsCommand.WriteAgentConfigs(directory, await TemplateInstaller.ReadAgents(directory, CancellationToken.None));
             await env.Out.WriteLineAsync(".mcp.json now starts the installed fdd-mcp tool. Do not start a session before the older tools are installed.");
         }
         var hasUpdate = Version.TryParse(FddVersion.Release(to), out var version) && version >= new Version(0, 16, 0);

@@ -10,6 +10,28 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+### Added
+- **`fdd agent run` on a team server**: `--url <server>` (or the server in `.mcp.json`) with the agent's own token from
+  `FDD_AGENT_TOKEN` or `--token-file`. Agents can run on any machine that reaches the server; the machine needs no
+  database. The runner refuses a token of a human, and the agent sessions get the token from their environment, so no
+  file holds it.
+- `next_job` accepts `skip`: work item ids to pass over, so parallel workers of one runner never get the same job.
+- **Other AI agents**: OpenAI Codex CLI, Gemini CLI, GitHub Copilot CLI, Cursor CLI and OpenCode, next to Claude Code.
+  `fdd init`, `fdd join` and `fdd skills` take `--agent a,b,...`: each agent gets the skills in its own folder
+  (`.claude/skills/` or the shared `.agents/skills/`) and the fdd server in its own config file, with the token as a
+  reference in its own syntax. The project records its agents in `.fdd-templates.json`, and `fdd update` keeps their
+  files in step with `.mcp.json`.
+- `fdd agent run --with <agent>`: the runner starts the named agent CLI headless, and gives it the fdd server as the
+  agent in that CLI's own way (a config file, an environment variable, command-line options, or a file in the worktree
+  that git does not see). Only Claude Code has been tried in a real run; the other profiles follow the agents'
+  documentation.
+
+### Changed
+- The skills and the server instructions no longer assume Claude Code: when an agent cannot start a subagent for a
+  fresh review or criticism, it asks the developer to run the skill in a new session.
+
 ## 0.16.0
 
 Last migration: `ToolkitVersions`. A downgrade to 0.15.0 deletes only the `FddVersions` table (the record of versions).

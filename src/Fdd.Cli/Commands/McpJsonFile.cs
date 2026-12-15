@@ -136,6 +136,30 @@ internal sealed class McpJsonFile(string projectDirectory)
         ? JsonNode.Parse(File.ReadAllText(Path)) as JsonObject ?? throw new InvalidDataException($"{Path} is not a JSON object.")
         : new JsonObject();
 
+    /// <summary>The fdd entry as a server description that any agent's config can be written from; null when there is none.</summary>
+    public McpServerSpec? ReadFddSpec()
+    {
+        var entry = ReadServers()?[ServerKey];
+        if (entry?["url"]?.GetValue<string>() is { } url)
+        {
+            string? tokenVariable = null;
+            var headers = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in entry["headers"] as JsonObject ?? [])
+            {
+                var text = value?.GetValue<string>() ?? "";
+                if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase)
+                    && System.Text.RegularExpressions.Regex.Match(text, @"^Bearer \$\{(\w+)\}$") is { Success: true } reference)
+                    tokenVariable = reference.Groups[1].Value;
+                else
+                    headers[name] = text;
+            }
+            return new HttpMcpServer(url, tokenVariable, headers);
+        }
+        if (entry?["command"]?.GetValue<string>() is { } command)
+            return new StdioMcpServer(command, (entry["args"] as JsonArray ?? []).Select(a => a?.GetValue<string>() ?? "").ToList());
+        return null;
+    }
+
     /// <summary>The fdd entry's url (team mode), or null.</summary>
     public string? ReadFddUrl() => ReadServers()?[ServerKey]?["url"]?.GetValue<string>();
 

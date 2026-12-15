@@ -31,14 +31,15 @@ internal static class McpServerSetup
         tool results, do not recap what the user said, and do not list options they did not ask for. Use a table or a
         short list in place of paragraphs where you can.
         Next step: end every reply in FDD work with the next step, on its own last line, as the exact command to run,
-        for example "Next: /design FDD-1a2b3c4d" (use the work item's ref or id). When the next step is the user's
+        for example "Next: /design FDD-1a2b3c4d" (use the work item's ref or id; in an agent that starts skills in
+        another way, name the skill as that agent starts it). When the next step is the user's
         decision, ask one short question and give the command for each answer. When your client lets you offer the
         next step as a button or a suggested reply, offer it there too. When nothing is left to do, say so. An agent
         that works alone (/agent-work) skips this.
         Session start: when you answer the first message of a conversation, call session_start first, once, whatever the
         message asks. Tell the user in a few lines what is waiting for them (only the lists that are not empty, each
         item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then
-        answer the message. Do not call it again unless the user asks what is waiting. A subagent with a given task
+        answer the message. Do not call it again unless the user asks what is waiting. A subagent (or a fresh session) with a given task
         skips this, and so does an agent that works alone (/agent-work).
         Every tool acts as the person this server knows you as; list_people shows who that is (isYou)
         and gives the ids needed to name approvers, by person or by role. When that person is an agent (isAgent), no

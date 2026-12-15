@@ -36,7 +36,9 @@ internal static class InitCommand
           --dir <path>           The project folder. Default: the current folder.
           --server <path>        The fdd-mcp executable. Default: the installed fdd-mcp tool on the PATH,
                                  else the one next to fdd.
-          --agent <name>         The agent to install skill files for. Default: claude.
+          --agent <a,b,...>      The AI agents you use: claude, codex, gemini, copilot, cursor, opencode.
+                                 Each gets the skills in its own folder and the fdd server in its own
+                                 config file. Default: claude.
           --force                Replace an existing fdd entry in .mcp.json.
 
           Skill files and setup documents that already exist are never overwritten.
@@ -61,7 +63,7 @@ internal static class InitCommand
         var server = installed ?? Path.GetFullPath(args["server"] ?? env.ServerExecutable);
         var serverCommand = installed is not null ? ServerCommand : server;
 
-        if (!SkillsCommand.TryGetAgent(args, env, out var agent))
+        if (!SkillsCommand.TryGetAgents(args, env, out var chosen))
             return 1;
 
         var problems = new List<string>();
@@ -108,7 +110,8 @@ internal static class InitCommand
         var keep = Path.Combine(directory, "docs", "features", "todo", ".gitkeep");
         if (!File.Exists(keep))
             await File.WriteAllTextAsync(keep, "", ct);
-        var templates = await TemplateInstaller.Install(directory, agent, ct);
+        var agents = await TemplateInstaller.AddAgents(directory, chosen ?? [AgentProfile.All[AgentProfile.Default]], ct);
+        var templates = await TemplateInstaller.Install(directory, agents, ct);
 
         // The provider is written only when it is not SQLite, so solo projects keep the short entry they always had.
         string[] databaseArgs = database!.IsSqlite
@@ -132,6 +135,9 @@ internal static class InitCommand
             }
         }
 
+        var configs = SkillsCommand.WriteAgentConfigs(directory, agents);
+        var skillFolders = agents.Select(a => a.SkillsDirectory).Distinct().ToList();
+
         await env.Out.WriteLineAsync(
             $"""
             FDD Toolkit is set up for {args["project-name"] ?? folderName}.
@@ -141,13 +147,14 @@ internal static class InitCommand
               You        {name} <{email}>, roles: {string.Join(", ", roles)}
               Preset     {preset}
               Server     {serverCommand}, registered as "fdd" in {mcpJson.Path}
-              Skills     {templates.Installed.Count(p => p.StartsWith(agent.SkillsDirectory, StringComparison.Ordinal))} installed in {agent.SkillsDirectory}, {templates.Kept.Count} existing file(s) kept
+              Agents     {string.Join(", ", agents.Select(a => a.DisplayName))}{(configs.Count > 0 ? $" (also registered in {string.Join(", ", configs)})" : "")}
+              Skills     {templates.Installed.Count(p => skillFolders.Any(f => p.StartsWith(f, StringComparison.Ordinal)))} installed in {string.Join(", ", skillFolders)}, {templates.Kept.Count} existing file(s) kept
               Docs       setup documents in docs\ to fill in (project-description.md first)
 
-            Restart Claude Code in this folder and approve the fdd server when asked.
+            Restart your AI agent in this folder and approve the fdd server when asked.
             Then run: /setup-project (the architecture and coding rules come before the first feature).
             The database is outside the repo; back it up if the history matters to you.
-            {McpJsonFile.FileName} holds paths and ids for this machine, so commit it only for solo projects.
+            {McpJsonFile.FileName} (and the other agents' MCP files) hold paths and ids for this machine, so commit them only for solo projects.
             """);
         return 0;
     }
