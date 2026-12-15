@@ -10,7 +10,12 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.17.0
+
+Last migration: `ToolkitVersions` (no new migration). A downgrade to 0.16.0 deletes no data.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.17.0, then run
+`fdd update` in each project.
 
 ### Added
 - **`fdd agent run` on a team server**: `--url <server>` (or the server in `.mcp.json`) with the agent's own token from
