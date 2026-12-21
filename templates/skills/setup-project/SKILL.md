@@ -109,7 +109,9 @@ how tests are set up, which analyzers, linters and formatters are configured, an
    preset with `apply_preset`.
    If AI agents will work on the project on their own, add each one with `add_person` and `agent: true` (an email
    of its own, such as builder-1@agents.local, and the roles it needs). Then go through the `agents.*` settings
-   with the developer: which steps agents may do. Agents never add features or confirm completion.
+   with the developer: which steps agents may do. Adding features (`agents.add-feature`), approving them
+   (`agents.approve-feature`) and confirming completion (`agents.complete-feature`) are off by default: turn each on
+   only when the developer says so.
 9. **Connections**: for an issue tracker, follow the **external-system** skill; for notifications, the
    **notifications** skill. Secrets are only ever entered in a terminal with `fdd connection add`, never in this
    conversation.

@@ -33,9 +33,10 @@ public sealed class WorkItemTools(IDispatcher dispatcher)
         [Description("Short title: an action, a result and an object.")] string title,
         [Description("The stakeholder's description of the feature.")] string description,
         [Description("An earlier feature this one continues or reopens.")] Guid? relatedFeatureId = null,
+        [Description("The number of the criterion of the approved vision that this feature helps to meet. An agent must give it while there is an approved vision.")] int? visionCriterion = null,
         CancellationToken ct = default)
     {
-        var created = await dispatcher.Send(new CreateFeatureCommand(title, description, relatedFeatureId), ct);
+        var created = await dispatcher.Send(new CreateFeatureCommand(title, description, relatedFeatureId, visionCriterion), ct);
         return created.IsSuccess
             ? ToolResults.From(await dispatcher.Query(new GetWorkItemQuery(created.Value), ct))
             : ToolResults.Fail(created.Error);
@@ -46,7 +47,8 @@ public sealed class WorkItemTools(IDispatcher dispatcher)
         "Sends a draft feature for approval and names the approvers: people, roles, or both. Every named approver " +
         "must approve (for a role, one person holding it), at least approvals.minimum of them, and nobody approves " +
         "their own feature. When the project needs no approval (approvals.minimum 0, as in solo), submit with no " +
-        "approvers and the feature is accepted at once. Only the author can submit. Get ids from list_people.")]
+        "approvers and the feature is accepted at once; so is an agent's feature for the approved vision, when " +
+        "agents.approve-feature is on. Only the author can submit. Get ids from list_people.")]
     public async Task<CallToolResult> SubmitFeature(
         [Description("The work item id.")] Guid workItemId,
         [Description("Ids of people who must approve.")] Guid[]? approverPersonIds = null,

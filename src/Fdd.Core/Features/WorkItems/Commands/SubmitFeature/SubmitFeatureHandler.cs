@@ -1,10 +1,13 @@
 using Fdd.Core.Abstractions;
+using Fdd.Core.Domain.Visions;
 using Fdd.Core.Persistence;
+using Fdd.Core.Security;
+using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.WorkItems.Commands.SubmitFeature;
 
-internal sealed class SubmitFeatureHandler(FddDbContext db, ICurrentUser user)
+internal sealed class SubmitFeatureHandler(FddDbContext db, ICurrentUser user, AgentGuard guard)
     : ICommandHandler<SubmitFeatureCommand, Result>
 {
     public async Task<Result> Handle(SubmitFeatureCommand command, CancellationToken ct)
@@ -22,7 +25,12 @@ internal sealed class SubmitFeatureHandler(FddDbContext db, ICurrentUser user)
             return Error.Invalid($"Not a person or role in this project: {string.Join(", ", unknown)}.");
 
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
-        return feature.Submit(user.PersonId, command.Approvers, settings);
+
+        // A human approved the vision, and lets agents approve features: the features agents add for it need no approver.
+        var approvedByVision = feature.VisionId is { } visionId && settings.AgentsMay(SettingKeys.AgentsApproveFeature)
+            && await guard.IsAgentAsync(ct)
+            && await db.Visions.AnyAsync(v => v.Id == visionId && v.Status == VisionStatus.Approved, ct);
+        return feature.Submit(user.PersonId, command.Approvers, settings, approvedByVision);
     }
 
     /// <summary>Named people must hold a role in the project; roles must exist.</summary>

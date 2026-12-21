@@ -835,6 +835,118 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.ToTable("SchemaChanges", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Visions.Vision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AchievedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClaimExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ClaimedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MaxFeatures")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rounds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedById");
+
+                    b.HasIndex("ClaimedById");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("Visions", (string)null);
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Visions.VisionCriterion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CheckedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Evidence")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsMet")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VisionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckedById");
+
+                    b.HasIndex("VisionId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("VisionCriteria", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.FeatureSet", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1026,6 +1138,12 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("VisionCriterion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("VisionId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AuthorId");
@@ -1037,6 +1155,8 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.HasIndex("OwnerClassId");
 
                     b.HasIndex("RelatedFeatureId");
+
+                    b.HasIndex("VisionId");
 
                     b.HasIndex("ProjectId", "Type", "Status");
 
@@ -1650,6 +1770,45 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Visions.Vision", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ClaimedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Visions.VisionCriterion", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("CheckedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Fdd.Core.Domain.Visions.Vision", null)
+                        .WithMany("Criteria")
+                        .HasForeignKey("VisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.FeatureSet", b =>
                 {
                     b.HasOne("Fdd.Core.Domain.People.Person", null)
@@ -1696,6 +1855,11 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.HasOne("Fdd.Core.Domain.WorkItems.WorkItem", null)
                         .WithMany()
                         .HasForeignKey("RelatedFeatureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Fdd.Core.Domain.Visions.Vision", null)
+                        .WithMany()
+                        .HasForeignKey("VisionId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -1812,6 +1976,11 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .HasForeignKey("WorkItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Visions.Vision", b =>
+                {
+                    b.Navigation("Criteria");
                 });
 
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.WorkItem", b =>

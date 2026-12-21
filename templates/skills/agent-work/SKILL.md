@@ -21,7 +21,8 @@ The work item: $ARGUMENTS
    - When the call is refused, report the reason in one line and stop. Do not try again.
 3. Follow the skill for the job, with the work item id as its argument, under the rules below:
    `analyze` → **analyze**, `design` → **design**, `build` → **build**, `review` → **review**,
-   `assess` or `fix` → **fix-bug**. (`next_job` names it in `skill`.)
+   `assess` or `fix` → **fix-bug**, `complete` → **build**, only its section "Complete". (`next_job` names it in
+   `skill`.)
 
 ## 2. Rules while you work alone
 
@@ -33,14 +34,20 @@ The work item: $ARGUMENTS
 - **Refusals are final.** When the server refuses a step because of an `agents.*` setting, a role or a fixed rule,
   do not try another way to do it. Leave the step for a human: add a comment that says what is done and what waits,
   `release_job`, and stop.
-- **Two things you never do:** add a new feature, and confirm that a feature is complete. When a skill reaches
-  completion, stop there: a human confirms it.
+- **Completion.** `complete_feature` needs the setting `agents.complete-feature`. When the job is `complete`, the
+  review passed: build the code and run the tests on this branch first. When they pass, close the open findings,
+  complete the feature, delete the feature file and commit. When they fail, or a finding or an open question needs a
+  human, do not complete: comment why, `release_job`, and stop. In all other jobs, stop when a skill reaches
+  completion, except when the project has no code review: then try `complete_feature` after the tests pass.
+- **New features.** Add a feature only when your task says to (the setting `agents.add-feature` must be on), never as
+  a side effect of another job. Write only what the task states. Put what you do not know under *Open questions*.
 - **Reviews are fresh.** You review only work you did not do in this conversation. When the job is a review, you
   did not see the build, so do the review here.
 - **Before `submit_for_review`:** build the code and run the tests. Submit only when they pass, and give the result
   in the summary. When they fail and you cannot fix them, comment why, `release_job`, and stop.
 - **Work on a branch.** Commit to the branch you were started on, with the feature's ref in each message. Never push
-  to the main branch, and never merge. Do not commit the skills folders (`.claude/`, `.agents/`) or
+  to the main branch, and never merge, with one exception: when a comment from `fdd agent loop` tells you to merge
+  the vision's branch (`fdd/vis-...`) into your branch, do that. Do not commit the skills folders (`.claude/`, `.agents/`) or
   the MCP config files (`.mcp.json`, `.cursor/`, `.gemini/`, `.codex/`, `opencode.json`). Commit before you stop: changes
   that are not committed stay in the worktree, and nobody reviews them.
 - **Stay in scope.** Change only what the job needs. Do not change settings, people, roles or connections.

@@ -22,7 +22,7 @@ public sealed class Person : AggregateRoot
     public string Email { get; private set; } = "";
 
     /// <summary>
-    /// A human or an AI agent that works on its own. Agents never add features or confirm completion, and the
+    /// A human or an AI agent that works on its own. The
     /// project's agent settings say which other steps they may do. Set when the person is added; it never changes.
     /// </summary>
     public PersonKind Kind { get; private set; }

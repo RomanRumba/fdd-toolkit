@@ -26,14 +26,16 @@ public sealed class QueueTools(IDispatcher dispatcher)
     [McpServerTool(Name = "next_job", Title = "Take the next job from the AI queue")]
     [Description(
         "Finds the most urgent job you may do and claims it: first a job you already claim, then code reviews, bug " +
-        "fixes, builds, bug assessments, designs and analyses. An agent gets only the steps the project allows agents. " +
+        "fixes, builds, bug assessments, designs and analyses. An agent gets only the steps the project allows agents, and " +
+        "with agents.complete-feature also the job 'complete': an agent's build that passed its review. " +
         "Returns the claim and the skill that does the job (for example 'build': follow /build with the work item id), " +
         "or job null when nothing waits for you. Used by an agent that works alone (the agent-work skill). Developers only.")]
     public async Task<CallToolResult> NextJob(
         [Description("Work item ids to pass over, for example the jobs that a runner already works on. Optional.")] Guid[]? skip = null,
+        [Description("True: only jobs on features of the approved vision (used by fdd agent loop). Default false: an agent gets none of those.")] bool vision = false,
         CancellationToken ct = default)
     {
-        var next = await dispatcher.Query(new FindNextJobQuery(), ct);
+        var next = await dispatcher.Query(new FindNextJobQuery(vision), ct);
         Error? firstRefusal = null;
         foreach (var job in next.Jobs.Where(j => skip is null || !skip.Contains(j.WorkItemId)))
         {
@@ -52,7 +54,7 @@ public sealed class QueueTools(IDispatcher dispatcher)
     [Description(
         "Claims a waiting AI job, so no other developer runs it at the same time: 'analyze' for an accepted feature, " +
         "'design' for an analyzed one, 'build' for a ready design, 'review' for code submitted for " +
-        "review (not by its builder when the project blocks self-approval), 'assess' for a reported bug (or one whose " +
+        "review (not by its builder when the project blocks self-approval), 'complete' for code that passed its review, 'assess' for a reported bug (or one whose " +
         "fix was partial or failed), 'fix' for an assessed bug. Claiming starts the build or the assessment. The claim " +
         "expires after a few hours (a project setting); claim again to renew it. Developers only. Returns the job, the " +
         "feature file's path, and the approved write-up to put in it if the file is not recorded yet.")]

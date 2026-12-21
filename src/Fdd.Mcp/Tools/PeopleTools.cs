@@ -36,8 +36,8 @@ public sealed class PeopleTools(IDispatcher dispatcher)
         "Adds a person with their roles: stakeholder, ceo, developer, senior-developer, sysadmin, dba-admin, " +
         "project-owner. Optionally their notification address in this project (for Slack, their member id). On a team " +
         "server, someone whose email is already known (from another project) is linked with the name they have. " +
-        "Admins, the CEO and project owners. Set agent for an AI agent that works on its own: it never adds features or " +
-        "confirms completion, and the agents.* settings say which other steps it may do. Returns the updated list of people.")]
+        "Admins, the CEO and project owners. Set agent for an AI agent that works on its own: the " +
+        "agents.* settings say which steps it may do (adding features and confirming completion are off by default). Returns the updated list of people.")]
     public async Task<CallToolResult> AddPerson(
         [Description("Their name.")] string name,
         [Description("Their email. An agent needs one of its own, such as builder-1@agents.local.")] string email,

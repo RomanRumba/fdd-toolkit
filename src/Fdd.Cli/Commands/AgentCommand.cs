@@ -21,9 +21,12 @@ internal static class AgentCommand
         fdd agent run  [--agent <name, email or id>] [--jobs 1] [--parallel 1] [--timeout 60]
                        [--base <branch>] [--with <ai agent>] [--command "<command line>"]
         fdd agent run  --url <team server> [--token-file <file>] [same options, without --agent]
+        fdd agent loop --verify "<build and test command>" [--agents <a,b>] [--max-sessions 50] [--hours 8]
+                       [--timeout 60] [--verify-timeout 15] [--base <branch>] [--with ...] [--command ...]
 
-          AI agents are people of kind agent. They never add features or confirm completion, and the
-          project's agents.* settings say which other steps they may do.
+          AI agents are people of kind agent. The project's agents.* settings, which only a
+          human changes, say which steps they may do. Adding features (agents.add-feature) and confirming
+          completion (agents.complete-feature) are off by default.
 
           add       Adds an agent to the project (local mode). Default email: <name>@agents.local;
                     default role: developer. On a team server, add agents with add_person (agent: true)
@@ -42,10 +45,21 @@ internal static class AgentCommand
                     The machine needs no database, only the server's url and a clone of the repository, so
                     agents can run on any machine that reaches the server.
 
+          loop      Works towards the approved vision (/vision) until it is achieved: an agent checks the criteria and
+                    adds the missing features, the agents design, build, review and complete them one by one, and
+                    then the criteria are checked again. The code goes to the branch fdd/vis-<id>, made from --base.
+                    A feature joins it only when it merges and --verify passes there; else it goes back to build.
+                    The loop never changes the base branch: test the result yourself, then merge it.
+                    It stops when the vision is achieved (exit code 0), or (exit code 1) at a limit, when something
+                    waits for a human, or when a round adds nothing. Run it again to go on.
+                    Use two or more agents with the roles developer,senior-developer: no agent reviews code it built.
+                    Default: all the project's agents. On a team server, give one token for each, with commas.
+                    --no-verify  Do not run tests; trust the agents. Not recommended.
+                    With claude, the first word of --verify (such as dotnet) is added to the tools it may run.
           --with    The AI agent CLI that does the jobs: claude (default), codex, gemini, copilot, cursor or
                     opencode. It must be on the PATH. Each gets the fdd server in its own way, acting as the
-                    agent, and the token only in its environment. FDD_AGENT_WITH sets it too. Only claude
-                    has been tried in a real run; the others are built from their documentation.
+                    agent, and the token only in its environment. FDD_AGENT_WITH sets it too. No agent
+                    has been tried in a real headless run yet: the profiles follow the agents' documentation.
           --command The session's command line, to change the agent's default: {prompt}, {workItemId}, {job},
                     {ref}, {mcpConfig} (the agent's config file) and {mcpOptions} (codex) are filled in.
                     Default for claude:
@@ -66,13 +80,13 @@ internal static class AgentCommand
         var teamUrl = args["url"] ?? new McpJsonFile(projectDirectory).ReadFddUrl();
         if (teamUrl is not null)
         {
-            if (action != "run")
+            if (action is not ("run" or "loop"))
             {
                 await env.Error.WriteLineAsync(
                     $"fdd agent {action}: on a team server, add agents with add_person (agent: true), and make each a token with fdd token create on the server.");
                 return action is "add" or "list" ? 1 : await Usage(env);
             }
-            return await RunTeam(args, env, projectDirectory, teamUrl, ct);
+            return await RunTeam(args, env, projectDirectory, teamUrl, loop: action == "loop", ct);
         }
 
         var (target, problem) = ConnectionCommand.Local(args, env);
@@ -93,6 +107,7 @@ internal static class AgentCommand
             "add" => await Add(args, env, services, ct),
             "list" => await List(env, services, ct),
             "run" => await RunLocal(args, env, services, projectDirectory, database, projectId, ct),
+            "loop" => await LoopLocal(args, env, services, projectDirectory, database, projectId, ct),
             _ => await Usage(env),
         };
     }
@@ -184,89 +199,196 @@ internal static class AgentCommand
         return await Work(args, env, queue, limits, projectDirectory, ct);
     }
 
-    private static async Task<int> RunTeam(CliArgs args, CliEnvironment env, string projectDirectory, string url, CancellationToken ct)
+    private static async Task<int> LoopLocal(
+        CliArgs args, CliEnvironment env, ServiceProvider services, string projectDirectory,
+        DatabaseSettings database, Guid projectId, CancellationToken ct)
+    {
+        var all = await LocalAgentQueue.Agents(services, ct);
+        var names = args["agents"]?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var chosen = names is null ? all : names
+            .SelectMany(n => all.Where(a => string.Equals(a.Name, n, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.Email, n, StringComparison.OrdinalIgnoreCase) || a.Id.ToString() == n)).Distinct().ToList();
+        if (chosen.Count == 0 || (names is not null && chosen.Count != names.Length))
+        {
+            await env.Error.WriteLineAsync(all.Count == 0
+                ? "fdd agent loop: no agents in this project. Add two: fdd agent add --name <name> --roles developer,senior-developer."
+                : $"fdd agent loop: --agents does not match. Agents: {string.Join(", ", all.Select(a => a.Name))}.");
+            return 2;
+        }
+
+        var server = new McpJsonFile(projectDirectory).ReadFddSpec() as StdioMcpServer;
+        var claimDuration = await LocalAgentQueue.ClaimDurationOf(services, projectId, ct);
+        var queues = new List<IAgentQueue>();
+        try
+        {
+            foreach (var agent in chosen)
+            {
+                if (server?.ActingAs(agent.Id) is not { } asAgent)
+                {
+                    await env.Error.WriteLineAsync("fdd agent loop: the fdd entry in .mcp.json has no --person. Run fdd init --force.");
+                    return 1;
+                }
+                queues.Add(new LocalAgentQueue(CliServices.For(database, projectId, agent.Id, env.ConfigureServices), agent.Name, claimDuration, asAgent));
+            }
+            return await Loop(args, env, queues, projectDirectory, ct);
+        }
+        finally
+        {
+            foreach (var queue in queues)
+                await queue.DisposeAsync();
+        }
+    }
+
+    private static async Task<int> RunTeam(
+        CliArgs args, CliEnvironment env, string projectDirectory, string url, bool loop, CancellationToken ct)
     {
         if (JoinCommand.ServerUrl(url) is not { } server)
         {
             await env.Error.WriteLineAsync($"fdd agent run: \"{url}\" is not an http or https url.");
             return 2;
         }
-        if (await ReadLimits(args, env) is not { } limits)
+        var limits = loop ? null : await ReadLimits(args, env);
+        if (limits is null && !loop)
             return 2;
 
-        // The agent's token: from a file (--token-file) or FDD_AGENT_TOKEN, never from the command line.
-        string? token;
-        if (args["token-file"] is { } file)
+        // The agent's token: from a file (--token-file) or FDD_AGENT_TOKEN, never from the command line. A loop takes
+        // one for each agent, separated by commas.
+        var tokens = new List<string>();
+        if (args["token-file"] is { } files)
         {
-            var path = Path.GetFullPath(file, projectDirectory);
-            if (!File.Exists(path))
+            foreach (var file in loop ? files.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [files])
             {
-                await env.Error.WriteLineAsync($"fdd agent run: the token file {path} does not exist.");
-                return 1;
+                var path = Path.GetFullPath(file, projectDirectory);
+                if (!File.Exists(path))
+                {
+                    await env.Error.WriteLineAsync($"fdd agent {args.Action}: the token file {path} does not exist.");
+                    return 1;
+                }
+                tokens.Add((await File.ReadAllTextAsync(path, ct)).Trim());
             }
-            token = (await File.ReadAllTextAsync(path, ct)).Trim();
         }
-        else
+        else if (env.GetVariable(TeamAgentQueue.TokenVariable) is { } variable)
         {
-            token = env.GetVariable(TeamAgentQueue.TokenVariable)?.Trim();
+            tokens.AddRange(loop ? variable.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [variable.Trim()]);
         }
-        if (string.IsNullOrEmpty(token))
+        if (tokens.Count == 0 || tokens.Any(string.IsNullOrEmpty))
         {
             await env.Error.WriteLineAsync(
-                $"fdd agent run: team mode needs the agent's own token. Set {TeamAgentQueue.TokenVariable}, or give --token-file <file>. " +
-                "The server admin makes it with fdd token create --email <agent's email>.");
+                $"fdd agent {args.Action}: team mode needs the agent's own token. Set {TeamAgentQueue.TokenVariable}, or give --token-file <file>. " +
+                "The server admin makes it with fdd token create --email <agent's email>." + (loop ? " A loop takes one for each agent, separated by commas." : ""));
             return 1;
         }
 
-        var (queue, problem) = await TeamAgentQueue.Connect(server, token, env, ct);
-        if (queue is null)
+        var queues = new List<IAgentQueue>();
+        try
         {
-            await env.Error.WriteLineAsync($"fdd agent run: {problem}");
-            return 1;
+            foreach (var token in tokens)
+            {
+                var (queue, problem) = await TeamAgentQueue.Connect(server, token, env, ct);
+                if (queue is null)
+                {
+                    await env.Error.WriteLineAsync($"fdd agent {args.Action}: {problem}");
+                    return 1;
+                }
+                queues.Add(queue);
+                await env.Out.WriteLineAsync($"Team server {server}, signed in as the agent {queue.AgentName}.");
+            }
+            return limits is null
+                ? await Loop(args, env, queues, projectDirectory, ct)
+                : await Work(args, env, queues[0], limits, projectDirectory, ct);
         }
-        await using (queue)
+        finally
         {
-            await env.Out.WriteLineAsync($"Team server {server}, signed in as the agent {queue.AgentName}.");
-            return await Work(args, env, queue, limits, projectDirectory, ct);
+            foreach (var queue in queues)
+                await queue.DisposeAsync();
         }
     }
 
-    /// <summary>The job loop, the same in local and team mode: claim, worktree, session, clean up.</summary>
-    private static async Task<int> Work(
-        CliArgs args, CliEnvironment env, IAgentQueue queue, Limits limits, string projectDirectory, CancellationToken ct)
+    private sealed record Workspace(SessionRunner Runner, IReadOnlyList<SessionSetup> Sessions, string BaseBranch);
+
+    /// <summary>The AI agent, the repository, the base branch and each agent's own MCP config; or the exit code.</summary>
+    private static async Task<(Workspace? Work, int Exit)> Prepare(
+        CliArgs args, CliEnvironment env, IReadOnlyList<IAgentQueue> queues, TimeSpan timeout, string projectDirectory,
+        CancellationToken ct, string? allowedTool = null)
     {
         var profileName = args["with"] ?? env.GetVariable("FDD_AGENT_WITH") ?? AgentProfile.Default;
         if (!AgentProfile.All.TryGetValue(profileName, out var profile))
         {
-            await env.Error.WriteLineAsync($"fdd agent run: unknown agent \"{profileName}\" for --with. Supported: {AgentProfile.Names}.");
-            return 2;
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: unknown agent \"{profileName}\" for --with. Supported: {AgentProfile.Names}.");
+            return (null, 2);
         }
-        if (limits.Timeout >= queue.ClaimDuration)
+        if (queues.Min(q => q.ClaimDuration) is var claim && timeout >= claim)
         {
             await env.Error.WriteLineAsync(
-                $"fdd agent run: --timeout must be shorter than a claim ({queue.ClaimDuration.TotalHours:0} hours, queue.claim-hours), or another developer could take the job while it runs.");
-            return 2;
+                $"fdd agent {args.Action}: --timeout must be shorter than a claim ({claim.TotalHours:0} hours, queue.claim-hours), or another developer could take the job while it runs.");
+            return (null, 2);
         }
 
-        // The repository, the base branch and the agent's own MCP config.
         var (topCode, top) = await Git.Run(projectDirectory, "rev-parse", "--show-toplevel");
         if (topCode != 0)
         {
-            await env.Error.WriteLineAsync("fdd agent run: the project folder is not in a git repository. Each job works on its own branch.");
-            return 1;
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: the project folder is not in a git repository. Each job works on its own branch.");
+            return (null, 1);
         }
         var repository = Path.GetFullPath(top);
         var baseBranch = args["base"] ?? (await Git.Run(repository, "rev-parse", "--abbrev-ref", "HEAD")).Output;
         var agentsDirectory = Path.Combine(Path.GetDirectoryName(repository)!, Path.GetFileName(repository) + ".agents");
         Directory.CreateDirectory(agentsDirectory);
-        var session = await SessionSetup.Prepare(profile, queue, agentsDirectory, Slug(queue.AgentName), ct);
-        var template = args["command"] ?? env.GetVariable("FDD_AGENT_COMMAND") ?? profile.Command;
+        var sessions = new List<SessionSetup>();
+        foreach (var queue in queues)
+            sessions.Add(await SessionSetup.Prepare(profile, queue, agentsDirectory, Slug(queue.AgentName), ct));
+        // Claude Code runs only the tools it is allowed: the project's own test tool is one of them in a loop.
+        var template = args["command"] ?? env.GetVariable("FDD_AGENT_COMMAND")
+            ?? profile.Command + (allowedTool is not null && profile.Name == "claude" ? $" \"Bash({allowedTool}:*)\"" : "");
+        return (new Workspace(new SessionRunner(env, profile, template, repository, projectDirectory, agentsDirectory, timeout), sessions, baseBranch), 0);
+    }
+
+    /// <summary>`fdd agent loop`: the agents work towards the approved vision (see AgentLoop).</summary>
+    private static async Task<int> Loop(CliArgs args, CliEnvironment env, IReadOnlyList<IAgentQueue> queues, string projectDirectory, CancellationToken ct)
+    {
+        if (!TryInt(args["max-sessions"], 50, 1, 1000, out var maxSessions) || !TryInt(args["hours"], 8, 1, 168, out var hours)
+            || !TryInt(args["timeout"], 60, 1, 24 * 60, out var minutes) || !TryInt(args["verify-timeout"], 15, 1, 24 * 60, out var verifyMinutes))
+        {
+            await env.Error.WriteLineAsync("fdd agent loop: --max-sessions is 1 to 1000, --hours 1 to 168, --timeout and --verify-timeout 1 to 1440 minutes.");
+            return 2;
+        }
+        var verify = args["verify"] is { } line ? Tokenize(line) : null;
+        if (verify is null or { Count: 0 } && !args.Has("no-verify"))
+        {
+            await env.Error.WriteLineAsync(
+                "fdd agent loop: give the command that builds and tests the project, for example --verify \"dotnet test\" or --verify \"npm test\". " +
+                "The loop runs it before a feature is completed. --no-verify trusts the agents instead.");
+            return 2;
+        }
+        if (args.Has("no-verify"))
+            verify = null;
+
+        var (work, exit) = await Prepare(args, env, queues, TimeSpan.FromMinutes(minutes), projectDirectory, ct, verify?[0]);
+        if (work is null)
+            return exit;
+        var profile = work.Runner.Profile;
+        await env.Out.WriteLineAsync($"{string.Join(", ", queues.Select(q => q.AgentName))} with {profile.DisplayName}"
+            + (profile.Tried ? "" : NotTried) + $", from {work.BaseBranch}.");
+        var limits = new LoopLimits(maxSessions, TimeSpan.FromHours(hours), TimeSpan.FromMinutes(minutes), verify, TimeSpan.FromMinutes(verifyMinutes));
+        return await new AgentLoop(env, queues.Zip(work.Sessions).ToList(), work.Runner, work.BaseBranch, limits, TimeProvider.System).Run(ct);
+    }
+
+    private const string NotTried = " (built from its documentation, not yet tried in a real run)";
+
+    /// <summary>The job loop, the same in local and team mode: claim, worktree, session, clean up.</summary>
+    private static async Task<int> Work(
+        CliArgs args, CliEnvironment env, IAgentQueue queue, Limits limits, string projectDirectory, CancellationToken ct)
+    {
+        var (work, exit) = await Prepare(args, env, [queue], limits.Timeout, projectDirectory, ct);
+        if (work is null)
+            return exit;
+        var (runner, sessions, baseBranch) = work;
+        var (profile, session) = (runner.Profile, sessions[0]);
 
         await env.Out.WriteLineAsync($"{queue.AgentName} with {profile.DisplayName}"
-            + (profile.Tried ? "" : " (built from its documentation, not yet tried in a real run)") + ": up to {limits.Jobs} job(s), {limits.Parallel} at a time, {limits.Timeout.TotalMinutes:0} minutes each, from {baseBranch}.");
+            + (profile.Tried ? "" : NotTried) + $": up to {limits.Jobs} job(s), {limits.Parallel} at a time, {limits.Timeout.TotalMinutes:0} minutes each, from {baseBranch}.");
 
         var claimGate = new SemaphoreSlim(1);
-        var gitGate = new SemaphoreSlim(1);
         var started = 0;
         var failures = 0;
         string? stopReason = null;
@@ -299,8 +421,7 @@ internal static class AgentCommand
                 bool ok;
                 try
                 {
-                    ok = await RunJob(job, env, queue, profile, session, repository, projectDirectory, baseBranch, agentsDirectory,
-                        template, limits.Timeout, gitGate, ct);
+                    ok = await runner.RunJob(job, queue, session, baseBranch, ct);
                 }
                 finally
                 {
@@ -317,123 +438,6 @@ internal static class AgentCommand
         await env.Out.WriteLineAsync($"Done: {started} job(s) run, {failures} with a problem."
             + (stopReason is not null ? $" Stopped: {stopReason}" : ""));
         return failures == 0 ? 0 : 1;
-    }
-
-    private static async Task<bool> RunJob(
-        Claimed job, CliEnvironment env, IAgentQueue queue, AgentProfile profile, SessionSetup session,
-        string repository, string projectDirectory, string baseBranch, string agentsDirectory, string template,
-        TimeSpan timeout, SemaphoreSlim gitGate, CancellationToken ct)
-    {
-        var reference = WorkItem.RefFor(job.WorkItemId);
-        var name = reference.ToLowerInvariant();
-        var branch = $"fdd/{name}";
-        var worktree = Path.Combine(agentsDirectory, name);
-        var log = Path.Combine(agentsDirectory, "logs", $"{name}-{job.Job}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log");
-
-        // A worktree on the item's branch: a new branch from the base, or the one an earlier job left.
-        await gitGate.WaitAsync(ct);
-        try
-        {
-            if (!Directory.Exists(worktree))
-            {
-                var exists = (await Git.Run(repository, "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}")).ExitCode == 0;
-                var (code, output) = exists
-                    ? await Git.Run(repository, "worktree", "add", worktree, branch)
-                    : await Git.Run(repository, "worktree", "add", "-b", branch, worktree, baseBranch);
-                if (code != 0)
-                {
-                    await env.Error.WriteLineAsync($"{reference} {job.Job}: no worktree ({output}). The job is released.");
-                    await queue.Release(job.WorkItemId, ct);
-                    return false;
-                }
-            }
-        }
-        finally
-        {
-            gitGate.Release();
-        }
-
-        // The skills, when the repository does not hold them: the session follows the agent-work skill.
-        var skills = Path.Combine(projectDirectory, profile.SkillsDirectory);
-        var worktreeSkills = Path.Combine(worktree, Path.GetRelativePath(repository, skills));
-        if (Directory.Exists(skills) && !File.Exists(Path.Combine(worktreeSkills, "agent-work", "SKILL.md")))
-            CopyDirectory(skills, worktreeSkills);
-        var workingDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(worktree, Path.GetRelativePath(repository, projectDirectory))));
-
-        // Agents that read only their project file get it in the worktree, hidden from git.
-        var writtenConfig = profile.SessionMcp == SessionMcp.ProjectFile
-            ? await SessionSetup.WriteIntoWorktree(profile, queue.SessionServer, worktree, workingDirectory, gitGate, ct)
-            : null;
-
-        var command = Tokenize(template)
-            .SelectMany(t => t == "{mcpOptions}" ? session.Options : [t])
-            .Select(t => t
-                .Replace("{prompt}", profile.Prompt, StringComparison.Ordinal)
-                .Replace("{workItemId}", job.WorkItemId.ToString(), StringComparison.Ordinal)
-                .Replace("{job}", job.Job, StringComparison.Ordinal)
-                .Replace("{ref}", reference, StringComparison.Ordinal)
-                .Replace("{mcpConfig}", session.ConfigFile ?? "", StringComparison.Ordinal)).ToList();
-
-        await env.Out.WriteLineAsync($"{reference} {job.Job}: \"{job.Title}\" on {branch}.");
-        int? exitCode;
-        try
-        {
-            exitCode = await env.RunAgentSession(
-                new AgentSession(command, workingDirectory, log, timeout, session.Environment), ct);
-        }
-        catch (FileNotFoundException e)
-        {
-            await env.Error.WriteLineAsync($"{reference} {job.Job}: {e.Message} The job is released.");
-            await queue.Release(job.WorkItemId, ct);
-            await CleanUp(repository, worktree, branch, baseBranch, session.Ignored, gitGate, ct);
-            return false;
-        }
-
-        if (writtenConfig is not null && File.Exists(writtenConfig))
-            File.Delete(writtenConfig); // the agent's MCP file is the runner's, not the agent's work
-
-        if (exitCode is null)
-        {
-            await queue.Comment(job.WorkItemId,
-                $"The agent session for the {job.Job} job ran out of time after {timeout.TotalMinutes:0} minutes and was stopped. Its work is on the branch {branch}.", ct);
-            await queue.Release(job.WorkItemId, ct);
-        }
-
-        var kept = await CleanUp(repository, worktree, branch, baseBranch, session.Ignored, gitGate, ct);
-        await env.Out.WriteLineAsync($"{reference} {job.Job}: "
-            + (exitCode is null ? "stopped (time limit)" : $"ended with exit code {exitCode}")
-            + kept + $". Log: {log}");
-        return exitCode == 0;
-    }
-
-    /// <summary>Removes a clean worktree, and its branch when it holds nothing new. Says what was kept.</summary>
-    private static async Task<string> CleanUp(
-        string repository, string worktree, string branch, string baseBranch, IReadOnlyList<string> ignored,
-        SemaphoreSlim gitGate, CancellationToken ct)
-    {
-        await gitGate.WaitAsync(ct);
-        try
-        {
-            if (!Directory.Exists(worktree))
-                return "";
-            // The skills the runner copied in and the agent's MCP file are not the agent's work.
-            var (_, status) = await Git.Run(worktree,
-                ["status", "--porcelain", "--untracked-files=normal", "--", ".", .. ignored.Select(p => $":(exclude){p}")]);
-            if (status.Length > 0)
-                return $"; uncommitted changes kept in {worktree}";
-            await Git.Run(repository, "worktree", "remove", "--force", worktree);
-            var (_, ahead) = await Git.Run(repository, "rev-list", "--count", $"{baseBranch}..{branch}");
-            if (ahead == "0")
-            {
-                await Git.Run(repository, "branch", "-D", branch);
-                return "";
-            }
-            return $"; {ahead} commit(s) on {branch} for review";
-        }
-        finally
-        {
-            gitGate.Release();
-        }
     }
 
     private static bool TryInt(string? raw, int fallback, int min, int max, out int value)
@@ -475,15 +479,5 @@ internal static class AgentCommand
         if (any)
             tokens.Add(current.ToString());
         return tokens;
-    }
-
-    private static void CopyDirectory(string from, string to)
-    {
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var target = Path.Combine(to, Path.GetRelativePath(from, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
-        }
     }
 }

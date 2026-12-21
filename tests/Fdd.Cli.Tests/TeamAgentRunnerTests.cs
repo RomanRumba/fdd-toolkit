@@ -154,6 +154,41 @@ public sealed partial class TeamAgentRunnerTests : IAsyncLifetime
         Assert.Contains("no job waits", _bed.Out.ToString());
     }
 
+    [Fact]
+    public async Task A_loop_signs_in_each_agent_and_plans_the_vision_over_the_server()
+    {
+        var one = await AgentWithToken("Agent One", "one@agents.local", "senior-developer");
+        var two = await AgentWithToken("Agent Two", "two@agents.local");
+        await using (var services = CliServices.For(Settings, _projectId, _adminId))
+        {
+            async Task Send(ICommand<Result> command)
+            {
+                await using var scope = services.CreateAsyncScope();
+                var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(command, Ct);
+                Assert.True(result.IsSuccess, result.ToString());
+            }
+            await Send(new Fdd.Core.Features.Visions.Commands.SaveVision.SaveVisionCommand("A shop", "Sell.", ["A sale has a total."]));
+            await Send(new Fdd.Core.Features.Visions.Commands.ApproveVision.ApproveVisionCommand());
+            await Send(new Fdd.Core.Features.Settings.Commands.ChangeSetting.ChangeSettingCommand("agents.add-feature", "true"));
+            await Send(new Fdd.Core.Features.Settings.Commands.ChangeSetting.ChangeSettingCommand("agents.complete-feature", "true"));
+        }
+        await StartServer();
+        _bed.Variables[TeamAgentQueue.TokenVariable] = $"{two},{one}";
+        AgentSession? seen = null;
+        _bed.AgentSession = (session, _) =>
+        {
+            seen = session;
+            return Task.FromResult<int?>(0);
+        };
+
+        Assert.Equal(1, await _bed.Run("agent", "loop", "--url", "http://localhost/", "--no-verify"));
+
+        Assert.True(seen is not null, _bed.Out.ToString() + _bed.Error);
+        Assert.Contains("/vision-work", seen.Command);
+        Assert.Equal(one, seen.Environment![TeamAgentQueue.TokenVariable]); // only this agent has the role to plan
+        Assert.Contains("1. A sale has a total. (not checked)", _bed.Out.ToString());
+    }
+
     // ---- Helpers ----
 
     private async Task StartServer()
@@ -168,11 +203,11 @@ public sealed partial class TeamAgentRunnerTests : IAsyncLifetime
         _bed.HttpHandler = _server.GetTestServer().CreateHandler;
     }
 
-    private async Task<string> AgentWithToken(string name, string email)
+    private async Task<string> AgentWithToken(string name, string email, string role = "developer")
     {
-        Assert.True((await Send(new AddPersonCommand(name, email, ["developer"], null, Agent: true))).IsSuccess);
+        Assert.True((await Send(new AddPersonCommand(name, email, [role], null, Agent: true))).IsSuccess);
         Assert.Equal(0, await _bed.Run("token", "create", "--db", Database, "--email", email));
-        return TokenPattern().Match(_bed.Out.ToString()).Value;
+        return TokenPattern().Matches(_bed.Out.ToString()).Last().Value;
     }
 
     private async Task<Guid> AcceptedFeature(string title)

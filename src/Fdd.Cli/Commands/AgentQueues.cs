@@ -1,6 +1,9 @@
 using System.Text.Json;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Features.People.Queries.ListPeople;
+using Fdd.Core.Features.Review.Commands.ReturnToBuild;
+using Fdd.Core.Features.Visions.Commands.StartVisionRound;
+using Fdd.Core.Features.Visions.Queries.GetVision;
 using Fdd.Core.Features.WorkItems.Commands.AddComment;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.ReleaseJob;
@@ -34,8 +37,19 @@ internal interface IAgentQueue : IAsyncDisposable
     /// <summary>Variables the agent session gets, such as the agent's token. Never written to a file.</summary>
     IReadOnlyDictionary<string, string> SessionEnvironment { get; }
 
-    /// <summary>The next job this agent may do, claimed as the agent; or why there is none.</summary>
-    Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct);
+    /// <summary>
+    /// The next job this agent may do, claimed as the agent; or why there is none. With <paramref name="vision"/>, only
+    /// jobs on features of the approved vision; else none of those.
+    /// </summary>
+    Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false);
+
+    Task<(VisionView? Vision, string? Problem)> Vision(CancellationToken ct);
+
+    /// <summary>Claims the vision for one round. Returns why not, or null.</summary>
+    Task<string?> StartVisionRound(CancellationToken ct);
+
+    /// <summary>Sends reviewed code back to build. Returns why not, or null.</summary>
+    Task<string?> ReturnToBuild(Guid workItemId, string reason, CancellationToken ct);
 
     Task Release(Guid workItemId, CancellationToken ct);
 
@@ -66,12 +80,12 @@ internal sealed class LocalAgentQueue(ServiceProvider asAgent, string agentName,
         return ProjectSettings.From(settings).ClaimDuration;
     }
 
-    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct)
+    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false)
     {
         await using var scope = asAgent.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
         string? refused = null;
-        foreach (var next in (await dispatcher.Query(new FindNextJobQuery(), ct)).Jobs.Where(j => !skip.Contains(j.WorkItemId)))
+        foreach (var next in (await dispatcher.Query(new FindNextJobQuery(vision), ct)).Jobs.Where(j => !skip.Contains(j.WorkItemId)))
         {
             var claimed = await dispatcher.Send(new ClaimJobCommand(next.WorkItemId, next.Job), ct);
             if (claimed.IsSuccess)
@@ -85,10 +99,23 @@ internal sealed class LocalAgentQueue(ServiceProvider asAgent, string agentName,
 
     public async Task Comment(Guid workItemId, string text, CancellationToken ct) => await Send(new AddCommentCommand(workItemId, text), ct);
 
-    private async Task Send<TResult>(ICommand<TResult> command, CancellationToken ct) where TResult : Fdd.Core.Abstractions.Result, IFailable<TResult>
+    public async Task<(VisionView? Vision, string? Problem)> Vision(CancellationToken ct)
     {
         await using var scope = asAgent.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(command, ct);
+        var vision = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Query(new GetVisionQuery(), ct);
+        return vision.IsSuccess ? (vision.Value, null) : (null, vision.Error.Message);
+    }
+
+    public Task<string?> StartVisionRound(CancellationToken ct) => Send(new StartVisionRoundCommand(), ct);
+
+    public Task<string?> ReturnToBuild(Guid workItemId, string reason, CancellationToken ct) => Send(new ReturnToBuildCommand(workItemId, reason), ct);
+
+    /// <summary>The refusal, or null.</summary>
+    private async Task<string?> Send<TResult>(ICommand<TResult> command, CancellationToken ct) where TResult : Fdd.Core.Abstractions.Result, IFailable<TResult>
+    {
+        await using var scope = asAgent.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(command, ct);
+        return result.IsSuccess ? null : result.Error!.Message;
     }
 
     public ValueTask DisposeAsync() => asAgent.DisposeAsync();
@@ -183,9 +210,9 @@ internal sealed class TeamAgentQueue : IAgentQueue
         return (null, problem);
     }
 
-    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct)
+    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false)
     {
-        var next = await Call(_client, "next_job", new Dictionary<string, object?> { ["skip"] = skip.ToArray() }, ct);
+        var next = await Call(_client, "next_job", new Dictionary<string, object?> { ["skip"] = skip.ToArray(), ["vision"] = vision }, ct);
         if (next.Error is not null)
             return (null, next.Error);
         var json = next.Json!.Value;
@@ -199,6 +226,22 @@ internal sealed class TeamAgentQueue : IAgentQueue
 
     public async Task Comment(Guid workItemId, string text, CancellationToken ct) =>
         await Call(_client, "add_comment", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["body"] = text }, ct);
+
+    private static readonly JsonSerializerOptions ToolJson = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    public async Task<(VisionView? Vision, string? Problem)> Vision(CancellationToken ct)
+    {
+        var vision = await Call(_client, "get_vision", null, ct);
+        return (vision.Json?.Deserialize<VisionView>(ToolJson), vision.Error);
+    }
+
+    public async Task<string?> StartVisionRound(CancellationToken ct) => (await Call(_client, "start_vision_round", null, ct)).Error;
+
+    public async Task<string?> ReturnToBuild(Guid workItemId, string reason, CancellationToken ct) =>
+        (await Call(_client, "return_to_build", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["reason"] = reason }, ct)).Error;
 
     /// <summary>Calls a tool: its JSON result, or the server's refusal.</summary>
     private static async Task<(JsonElement? Json, string? Error)> Call(

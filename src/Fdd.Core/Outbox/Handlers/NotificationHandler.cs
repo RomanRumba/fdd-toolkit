@@ -5,6 +5,7 @@ using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Integrations;
 using Fdd.Core.Persistence;
 using Fdd.Core.Security;
+using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -228,9 +229,9 @@ internal sealed class NotificationHandler(
         if (Id(data, "builtById") is not { } builder
             || !await db.People.AsNoTracking().AnyAsync(p => p.Id == builder && p.Kind == PersonKind.Agent, ct))
             return eventName;
-        if (data.TryGetProperty("passed", out var passed) && passed.ValueKind == JsonValueKind.True)
-            return NotificationEvents.AgentWorkReady;
         var settings = await db.LoadSettingsAsync(projectId, ct);
+        if (data.TryGetProperty("passed", out var passed) && passed.ValueKind == JsonValueKind.True)
+            return settings.AgentsMay(SettingKeys.AgentsCompleteFeature) ? null : NotificationEvents.AgentWorkReady; // null: no human is waited for
         var rejected = await db.WorkItemApprovals.AsNoTracking().CountAsync(a => a.WorkItemId == item.Id
             && a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected, ct);
         return rejected >= settings.AgentsMaxReviewRounds ? NotificationEvents.AgentEscalated : null;

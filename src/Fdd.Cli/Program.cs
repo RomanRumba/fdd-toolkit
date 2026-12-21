@@ -22,7 +22,7 @@ namespace Fdd.Cli
               skills      Install skill files and setup documents this project is missing.
               connection  Add, list or update connections to external systems (secrets stay out of the AI).
               key         Create an encryption key for connection credentials.
-              agent       Add AI agents and let them work the queue on their own (agent run).
+              agent       Add AI agents and let them work the queue (agent run) or towards a vision (agent loop).
 
             Team mode:
               join        Connect the project in this folder to a team server.

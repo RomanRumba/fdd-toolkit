@@ -22,6 +22,7 @@ internal sealed class AgentGuard(FddDbContext db, ICurrentUser user)
         Domain.WorkItems.WorkItem.DesignJob => SettingKeys.AgentsDesign,
         Domain.WorkItems.WorkItem.BuildJob => SettingKeys.AgentsBuild,
         Domain.WorkItems.WorkItem.ReviewJob => SettingKeys.AgentsCodeReview,
+        Domain.WorkItems.WorkItem.CompleteJob => SettingKeys.AgentsCompleteFeature,
         Domain.WorkItems.WorkItem.AssessJob or Domain.WorkItems.WorkItem.FixJob => SettingKeys.AgentsBugs,
         _ => null,
     };

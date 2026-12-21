@@ -2,6 +2,7 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Persistence;
+using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
@@ -175,7 +176,7 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
             // With no other developer, the builder's own fresh agent reviews their code, so it is listed for them.
             var onlyDeveloper = inProgress.Any(w => w.Status == WorkItemStatus.InReview && w.SubmittedForReviewById == me)
                 && await db.IsOnlyDeveloperAsync(me, user.ProjectId, ct);
-            // Agents never confirm completion, and a build they fail too often goes to a human: humans see both.
+            // Agents confirm completion only when the project allows it, and a build they fail too often goes to a human: humans see both.
             var builders = inProgress.Select(w => w.SubmittedForReviewById ?? w.BuildStartedById).OfType<Guid>().Append(me).Distinct().ToList();
             var agents = (await db.People.Where(p => builders.Contains(p.Id) && p.Kind == PersonKind.Agent)
                 .Select(p => p.Id).ToListAsync(ct)).ToHashSet();
@@ -193,7 +194,9 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                     var readyToComplete = w.IsReadyToConfirm(settings);
                     if (readyToComplete)
                     {
-                        agentWorkToConfirm.Add(new WaitingItem(w.Id, w.Title, "built by an agent: check it, then confirm completion"));
+                        agentWorkToConfirm.Add(new WaitingItem(w.Id, w.Title, settings.AgentsMay(SettingKeys.AgentsCompleteFeature)
+                            ? "built by an agent: an agent may complete it, or you can check it and confirm completion"
+                            : "built by an agent: check it, then confirm completion"));
                         continue;
                     }
                     if (w.Status is WorkItemStatus.InBuild or WorkItemStatus.InReview && w.IsEscalatedFromAgents(settings))

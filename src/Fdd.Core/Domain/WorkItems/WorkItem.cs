@@ -43,6 +43,12 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     /// <summary>The FDD feature set this feature belongs to; null while it is in none.</summary>
     public Guid? FeatureSetId { get; private set; }
 
+    /// <summary>The vision this feature was added for, and the number of the criterion it helps to meet.</summary>
+    public Guid? VisionId { get; private set; }
+    public int? VisionCriterion { get; private set; }
+
+    internal void ServeVision(Guid visionId, int criterion) => (VisionId, VisionCriterion) = (visionId, criterion);
+
     /// <summary>Path of the feature file under docs/features/, while one exists in the repo.</summary>
     public string? FeatureFilePath { get; private set; }
 
@@ -213,9 +219,10 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     /// <summary>
     /// Sends a draft feature for approval and names the required approvers (people or roles). Every named approver
     /// must approve, and nobody approves their own feature. When the project needs no approvals
-    /// (<c>approvals.minimum</c> 0, as in solo) and nobody is named, the feature is accepted at once.
+    /// (<c>approvals.minimum</c> 0, as in solo) and nobody is named, the feature is accepted at once. So is a feature for
+    /// an approved vision (<paramref name="approvedByVision"/>), when the project lets agents approve features.
     /// </summary>
-    public Result Submit(Guid by, IReadOnlyList<ApproverRef> approvers, ProjectSettings settings)
+    public Result Submit(Guid by, IReadOnlyList<ApproverRef> approvers, ProjectSettings settings, bool approvedByVision = false)
     {
         if (Type != WorkItemType.Feature)
             return Error.Conflict("Only features go through approval. Bug fixes do not need approval.");
@@ -223,7 +230,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
             return Error.Denied("Only the author can submit a feature.");
         if (approvers.Distinct().Count() != approvers.Count)
             return Error.Invalid("The same approver is named twice.");
-        if (approvers.Count < settings.MinimumApprovals)
+        if (approvers.Count < settings.MinimumApprovals && !approvedByVision)
             return Error.Invalid(settings.MinimumApprovals == 1
                 ? "Name an approver, a person or a role."
                 : $"This project needs {settings.MinimumApprovals} approvals, so name at least {settings.MinimumApprovals} approvers.");
@@ -289,6 +296,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     public const string DesignJob = "design";
     public const string BuildJob = "build";
     public const string ReviewJob = "review";
+    public const string CompleteJob = "complete";
     public const string AssessJob = "assess";
     public const string FixJob = "fix";
 
@@ -309,6 +317,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         WorkItemStatus.InDesign when DesignState(settings) == WorkItems.DesignState.Ready => BuildJob,
         WorkItemStatus.InBuild => BuildJob,
         WorkItemStatus.InReview when CodeReviewState(settings) == WorkItems.CodeReviewState.Pending => ReviewJob,
+        WorkItemStatus.InReview when CodeReviewState(settings) == WorkItems.CodeReviewState.Passed => CompleteJob,
         _ => null,
     };
 
@@ -932,6 +941,23 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         ClearClaim();
         Raise(new CodeReviewed(Id, ProjectId, reviewer, SubmittedForReviewById!.Value, passed, review.Reason));
         return passed ? Result.Ok() : ChangeStatus(WorkItemStatus.InBuild, reviewer);
+    }
+
+    /// <summary>
+    /// Sends code that passed its review back to build, because it does not work together with the code it must join:
+    /// it conflicts, or the tests fail. It counts as a review that asked for changes. Needs approvals loaded.
+    /// </summary>
+    public Result ReturnToBuild(Guid by, string reason, ProjectSettings settings, DateTime now)
+    {
+        if (Status != WorkItemStatus.InReview || CodeReviewState(settings) != WorkItems.CodeReviewState.Passed)
+            return Error.Conflict("Only a feature whose code review passed is sent back to build this way.");
+        if (string.IsNullOrWhiteSpace(reason))
+            return Error.Invalid("Say what must change.");
+        var review = LatestCodeReview()!;
+        review.Decide(by, ApprovalDecision.Rejected, reason, now);
+        ClearClaim();
+        Raise(new CodeReviewed(Id, ProjectId, by, SubmittedForReviewById!.Value, false, review.Reason));
+        return ChangeStatus(WorkItemStatus.InBuild, by);
     }
 
     /// <summary>

@@ -28,7 +28,8 @@ feature. Claim again whenever you continue, to renew the claim.
 - For each class the design touches, its owner's knowledge (`get_class_knowledge` with the work item id), or ask
   the owner as a subagent following **owner-agent** (for one or two small classes, reading the knowledge yourself is
   enough).
-- After a review that asked for changes: `list_comments`, the review findings.
+- After a review that asked for changes, or a feature that came back to build: `list_comments`, the review findings
+  and the comments that say what failed.
 
 ## 3. Work through the tasks
 
@@ -66,7 +67,8 @@ When every task is done or skipped:
 
 ## 5. Complete
 
-Only on the developer's confirmation, after the review passed if one was required:
+Only on the developer's confirmation, after the review passed if one was required. An agent that works alone completes
+only under the rules of the **agent-work** skill:
 
 1. Check the feature file for open questions nobody answered, and `list_comments` for open findings. Show them to
    the developer. A review finding of `minor` or worse must be closed before completion, also after a passed review:

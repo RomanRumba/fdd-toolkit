@@ -168,6 +168,7 @@ public sealed class AgentCommandTests : IAsyncLifetime
         Assert.NotEqual(0, (await Git.Run(_bed.ProjectDirectory, "rev-parse", "--verify", "--quiet",
             $"refs/heads/fdd/{WorkItem.RefFor(feature).ToLowerInvariant()}")).ExitCode);
         Assert.Contains("not yet tried in a real run", _bed.Out.ToString());
+        Assert.Contains("up to 1 job(s), 1 at a time, 60 minutes each", _bed.Out.ToString());
     }
 
     [Fact]

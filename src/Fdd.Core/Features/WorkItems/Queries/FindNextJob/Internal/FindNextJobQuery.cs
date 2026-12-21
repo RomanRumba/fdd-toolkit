@@ -8,7 +8,11 @@ namespace Fdd.Core.Features.WorkItems.Queries.FindNextJob;
 /// the steps the project's agents.* settings allow, and no build that was escalated to a human. Used by next_job,
 /// which claims the first one it can.
 /// </summary>
-public sealed record FindNextJobQuery : IQuery<NextJobs>;
+/// <param name="Vision">
+/// True: only jobs on features of the approved vision. False: an agent gets none of those, because the code of a vision
+/// is built on its own branch by `fdd agent loop`. Humans see every job.
+/// </param>
+public sealed record FindNextJobQuery(bool Vision = false) : IQuery<NextJobs>;
 
 public sealed record NextJobs(IReadOnlyList<NextJob> Jobs);
 

@@ -24,6 +24,7 @@ using Fdd.Core.Features.People.Queries.GetAgentActivity;
 using Fdd.Core.Features.Planning.Commands.SetPriorities;
 using Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
+using Fdd.Core.Features.Review.Commands.ReturnToBuild;
 using Fdd.Core.Features.Settings.Commands.ApplyPreset;
 using Fdd.Core.Features.Settings.Commands.ChangeSetting;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
@@ -256,6 +257,63 @@ public sealed class BuildTests : IAsyncLifetime
         Assert.Equal([id], (await _host.Query(new GetAgentActivityQuery())).WaitingForHumanConfirmation.Select(w => w.Id));
         Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).IsSuccess);
         Assert.Empty((await _host.Query(new GetAgentActivityQuery())).WaitingForHumanConfirmation);
+    }
+
+    [Fact]
+    public async Task An_agent_completes_agent_work_from_the_queue_when_the_project_allows_it()
+    {
+        var agent = await _host.AddAgent("Build Agent", BuiltInRoles.Developer);
+        var agents = await Reviewed("Apply a discount to an order", agent);
+        var human = await Reviewed("Print receipts", _dev);
+
+        _host.ActAs(agent);
+        Assert.Empty((await _host.Query(new FindNextJobQuery())).Jobs); // off by default
+        Assert.Contains(SettingKeys.AgentsCompleteFeature, (await _host.Send(new ClaimJobCommand(agents))).Error!.Message);
+
+        _host.ActAs(_owner);
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCompleteFeature, "true"));
+        _host.ActAs(_dev);
+        Assert.DoesNotContain((await _host.Query(new FindNextJobQuery())).Jobs, j => j.Job == "complete"); // not a human's job
+
+        _host.ActAs(agent);
+        var job = Assert.Single((await _host.Query(new FindNextJobQuery())).Jobs); // the human's build is theirs to complete
+        Assert.Equal((agents, "complete", "build"), (job.WorkItemId, job.Job, job.Skill));
+        Assert.Equal("complete", (await _host.Send(new ClaimJobCommand(agents, "complete"))).Value.Job);
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(agents, "# Final"))).IsSuccess);
+        Assert.Empty((await _host.Query(new FindNextJobQuery())).Jobs);
+        Assert.NotEqual(agents, human);
+
+        async Task<Guid> Reviewed(string title, Guid builder)
+        {
+            var id = await ReadyDesign(title);
+            _host.ActAs(builder);
+            Assert.True((await _host.Send(new ClaimJobCommand(id))).IsSuccess);
+            await FinishTasks(id);
+            Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
+            _host.ActAs(_dev2);
+            Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
+            return id;
+        }
+    }
+
+    [Fact]
+    public async Task Reviewed_code_that_does_not_work_with_the_rest_goes_back_to_build_and_counts_as_a_failed_review()
+    {
+        var id = await ReadyDesign("Apply a discount to an order");
+        _host.ActAs(_dev);
+        await _host.Send(new ClaimJobCommand(id));
+        await FinishTasks(id);
+        await _host.Send(new SubmitForReviewCommand(id, "Tests pass."));
+        Assert.Equal(ErrorKind.Conflict, (await _host.Send(new ReturnToBuildCommand(id, "Conflict."))).Error?.Kind); // not reviewed yet
+        _host.ActAs(_dev2);
+        await _host.Send(new RecordReviewVerdictCommand(id, true, null));
+
+        _host.ActAs(_dev);
+        Assert.True((await _host.Send(new ReturnToBuildCommand(id, "The tests fail."))).IsSuccess);
+        var build = await Build(id);
+        Assert.Equal((WorkItemStatus.InBuild, CodeReviewState.ChangesRequested), (build.Status, build.Review));
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed."))).IsSuccess);
     }
 
     [Fact]

@@ -19,9 +19,10 @@ public static class SettingKeys
     public const string CoreLowCutoff = "core.low-cutoff";
     public const string ClaimHours = "queue.claim-hours";
 
-    // What AI agents (people of kind agent) may do on their own. Two things they never do, whatever is set here:
-    // add a new feature, and confirm that a feature is complete.
+    // What AI agents (people of kind agent) may do on their own. Only a human changes these settings,
+    // so an agent never gives itself more rights.
     public const string AgentsEnabled = "agents.enabled";
+    public const string AgentsAddFeature = "agents.add-feature";
     public const string AgentsApproveFeature = "agents.approve-feature";
     public const string AgentsClarifyFeature = "agents.clarify-feature";
     public const string AgentsAnalyze = "agents.analyze";
@@ -31,6 +32,7 @@ public static class SettingKeys
     public const string AgentsDesignReview = "agents.design-review";
     public const string AgentsBuild = "agents.build";
     public const string AgentsCodeReview = "agents.code-review";
+    public const string AgentsCompleteFeature = "agents.complete-feature";
     public const string AgentsBugs = "agents.bugs";
     public const string AgentsSchema = "agents.schema";
     public const string AgentsMaxReviewRounds = "agents.max-review-rounds";
@@ -55,6 +57,7 @@ public static class SettingKeys
             // The kill switch: false refuses every change an agent asks for.
             [AgentsEnabled] = new(SettingKind.Boolean, "true"),
             // Steps that decide what is built or accepted start with a human; the technical work starts with agents.
+            [AgentsAddFeature] = new(SettingKind.Boolean, "false"),
             [AgentsApproveFeature] = new(SettingKind.Boolean, "false"),
             [AgentsClarifyFeature] = new(SettingKind.Boolean, "false"),
             [AgentsAnalyze] = new(SettingKind.Boolean, "true"),
@@ -64,6 +67,7 @@ public static class SettingKeys
             [AgentsDesignReview] = new(SettingKind.Boolean, "true"),
             [AgentsBuild] = new(SettingKind.Boolean, "true"),
             [AgentsCodeReview] = new(SettingKind.Boolean, "true"),
+            [AgentsCompleteFeature] = new(SettingKind.Boolean, "false"),
             [AgentsBugs] = new(SettingKind.Boolean, "true"),
             [AgentsSchema] = new(SettingKind.Boolean, "false"),
             // After this many code reviews that asked for changes, agents stop building the feature: a human takes it.
@@ -73,6 +77,7 @@ public static class SettingKeys
     /// <summary>What each agent setting allows, for refusals and for the agent itself.</summary>
     public static readonly IReadOnlyDictionary<string, string> AgentSteps = new Dictionary<string, string>
     {
+        [AgentsAddFeature] = "add new features",
         [AgentsApproveFeature] = "approve or reject features",
         [AgentsClarifyFeature] = "answer questions about a feature and change it",
         [AgentsAnalyze] = "analyze and criticize features",
@@ -82,6 +87,7 @@ public static class SettingKeys
         [AgentsDesignReview] = "review designs",
         [AgentsBuild] = "build features",
         [AgentsCodeReview] = "review code",
+        [AgentsCompleteFeature] = "confirm that a feature is complete",
         [AgentsBugs] = "report, assess, fix and verify bugs",
         [AgentsSchema] = "mark schema changes applied, including the DBA sign-off",
     };

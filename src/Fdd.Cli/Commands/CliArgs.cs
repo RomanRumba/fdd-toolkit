@@ -5,7 +5,7 @@ namespace Fdd.Cli.Commands;
 /// </summary>
 internal sealed class CliArgs
 {
-    private static readonly HashSet<string> FlagNames = ["force", "help", "version", "update", "yes", "no-skills"];
+    private static readonly HashSet<string> FlagNames = ["force", "help", "version", "update", "yes", "no-skills", "no-verify"];
 
     private CliArgs(string? command, string? action, Dictionary<string, string> options, HashSet<string> flags, List<string> problems)
     {

@@ -10,6 +10,27 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+Last migration: `Visions`. A downgrade to 0.17.0 deletes the visions, their criteria, and the link from features to them.
+
+### Added
+- **The vision loop**: `/vision` writes the end state of the app with criteria that can be checked, and a human approves
+  it. `fdd agent loop --verify "<tests>"` then lets agents check the criteria, add the missing features, and design,
+  build, review and complete them until every criterion is met. The code goes to its own branch (`fdd/vis-<id>`); the
+  runner merges and tests each feature before it is completed, and the main branch never changes. The loop has limits
+  for sessions, hours and features.
+- MCP tools `get_vision`, `save_vision`, `approve_vision`, `start_vision_round`, `record_vision_check` and
+  `return_to_build`. `create_feature` takes `visionCriterion`, and `next_job` takes `vision`.
+- **Agents can add and complete features**, when a human allows it: the settings `agents.add-feature` and
+  `agents.complete-feature`, both off by default. Before, the server always refused these steps to agents. With
+  `agents.complete-feature` on, `next_job` gives an agent the job `complete` for an agent's build that passed its review.
+
+### Fixed
+- The README and `fdd agent run` said that Claude Code had been tried in a real run. That is true for normal sessions,
+  but not for the headless `fdd agent run`, which has only run with a stand-in session.
+- The first line of `fdd agent run` showed `{limits.Jobs}` and similar text instead of the values.
+
 ## 0.17.0
 
 Last migration: `ToolkitVersions` (no new migration). A downgrade to 0.16.0 deletes no data.
@@ -30,7 +51,7 @@ A team server and its projects must use the same minor version: upgrade the team
   files in step with `.mcp.json`.
 - `fdd agent run --with <agent>`: the runner starts the named agent CLI headless, and gives it the fdd server as the
   agent in that CLI's own way (a config file, an environment variable, command-line options, or a file in the worktree
-  that git does not see). Only Claude Code has been tried in a real run; the other profiles follow the agents'
+  that git does not see). Only Claude Code has been tried, in normal sessions; the other profiles follow the agents'
   documentation.
 
 ### Changed

@@ -1,3 +1,4 @@
+using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,11 @@ internal static class FddDbContextExtensions
             .Include(w => w.Tasks)
             .Include(w => w.Documents.OrderByDescending(d => d.Version).Take(1))
             .SingleOrDefaultAsync(w => w.Id == id && w.ProjectId == projectId, ct);
+
+    /// <summary>The project's current vision (the newest), with its criteria, or null when nobody wrote one.</summary>
+    public static Task<Vision?> LoadVisionAsync(this FddDbContext db, Guid projectId, CancellationToken ct) =>
+        db.Visions.Include(v => v.Criteria).Where(v => v.ProjectId == projectId)
+            .OrderByDescending(v => v.CreatedAt).ThenByDescending(v => v.Id).FirstOrDefaultAsync(ct);
 
     public static async Task<ProjectSettings> LoadSettingsAsync(this FddDbContext db, Guid projectId, CancellationToken ct)
     {

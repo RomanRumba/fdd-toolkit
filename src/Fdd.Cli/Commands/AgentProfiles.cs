@@ -76,6 +76,11 @@ internal sealed record AgentProfile(
     private const string SkillPrompt =
         "Follow the agent-work skill (.agents/skills/agent-work/SKILL.md) for the FDD work item {workItemId}: do that one job, then stop.";
 
+    /// <summary>The prompt for a round of `fdd agent loop`: check the vision, then add the features that are missing.</summary>
+    public string VisionPrompt => Name == "claude"
+        ? "/vision-work"
+        : "Follow the vision-work skill (.agents/skills/vision-work/SKILL.md): do one round of the project's vision, then stop.";
+
     private static readonly string SharedSkills = Path.Combine(".agents", "skills");
 
     public static readonly IReadOnlyDictionary<string, AgentProfile> All = new Dictionary<string, AgentProfile>(StringComparer.OrdinalIgnoreCase)
@@ -83,7 +88,7 @@ internal sealed record AgentProfile(
         ["claude"] = new("claude", "Claude Code", Path.Combine(".claude", "skills"), McpFormat.Claude, McpFormat.Claude,
             SessionMcp.ConfigFileArgument, null,
             "claude -p \"{prompt}\" --mcp-config \"{mcpConfig}\" --strict-mcp-config --permission-mode acceptEdits --allowedTools \"mcp__fdd\" \"Bash(git:*)\"",
-            "/agent-work {workItemId}", Tried: true),
+            "/agent-work {workItemId}", Tried: false),
         ["codex"] = new("codex", "OpenAI Codex CLI", SharedSkills, McpFormat.Codex, McpFormat.Codex,
             SessionMcp.CommandLineOptions, null,
             "codex exec --full-auto {mcpOptions} \"{prompt}\"", SkillPrompt, Tried: false),

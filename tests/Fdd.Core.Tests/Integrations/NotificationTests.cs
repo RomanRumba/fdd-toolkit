@@ -279,6 +279,14 @@ public sealed class NotificationTests : IAsyncLifetime
         Assert.Equal([("U-DANA", "An agent built \"Print a receipt\". Confirm it.")], _channel.Sent);
         _channel.Sent.Clear();
 
+        await _host.Db(async db =>
+        {
+            db.Settings.Add(new Fdd.Core.Domain.Projects.Setting(_host.ProjectId, "agents.complete-feature", "true"));
+            await db.SaveChangesAsync(Ct);
+        });
+        await Reviewed(agents, builtBy: agent, passed: true); // an agent completes it: no human is waited for
+        Assert.Empty(_channel.Sent);
+
         await Reviewed(agents, builtBy: agent, passed: false); // below agents.max-review-rounds: nobody is told
         Assert.Empty(_channel.Sent);
     }

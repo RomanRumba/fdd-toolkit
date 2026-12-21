@@ -4,6 +4,7 @@ using Fdd.Core.Domain.Integrations;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Projects;
 using Fdd.Core.Domain.Schema;
+using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Outbox;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,8 @@ public sealed class FddDbContext(DbContextOptions<FddDbContext> options, TimePro
 
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
     public DbSet<FeatureSet> FeatureSets => Set<FeatureSet>();
+    public DbSet<Vision> Visions => Set<Vision>();
+    public DbSet<VisionCriterion> VisionCriteria => Set<VisionCriterion>();
     public DbSet<WorkItemClass> WorkItemClasses => Set<WorkItemClass>();
     public DbSet<WorkItemApproval> WorkItemApprovals => Set<WorkItemApproval>();
     public DbSet<WorkItemComment> WorkItemComments => Set<WorkItemComment>();

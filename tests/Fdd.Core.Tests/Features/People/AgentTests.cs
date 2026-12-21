@@ -16,7 +16,7 @@ using Fdd.Core.Settings;
 
 namespace Fdd.Core.Tests.Features.People;
 
-/// <summary>AI agents: people of kind agent, limited by two fixed rules and the project's agents.* settings.</summary>
+/// <summary>AI agents: people of kind agent, limited by the project's agents.* settings, which only humans change.</summary>
 public sealed class AgentTests : IAsyncLifetime
 {
     private CoreTestHost _host = null!;
@@ -36,17 +36,41 @@ public sealed class AgentTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public async Task An_agent_never_adds_a_feature_or_confirms_completion()
+    public async Task By_default_an_agent_adds_no_feature_and_confirms_no_completion()
     {
         _host.ActAs(_agent);
 
         var created = await _host.Send(new CreateFeatureCommand("Export orders", ""));
         Assert.Equal(ErrorKind.Denied, created.Error?.Kind);
-        Assert.Contains("never add new features", created.Error!.Message);
+        Assert.Contains(SettingKeys.AgentsAddFeature, created.Error!.Message);
 
         var completed = await _host.Send(new ConfirmCompletionCommand(Guid.NewGuid(), "# Final"));
         Assert.Equal(ErrorKind.Denied, completed.Error?.Kind); // refused before the feature is even looked up
-        Assert.Contains("a human confirms", completed.Error!.Message);
+        Assert.Contains(SettingKeys.AgentsCompleteFeature, completed.Error!.Message);
+    }
+
+    [Fact]
+    public async Task An_agent_adds_a_feature_when_the_project_allows_it_but_never_approves_its_own()
+    {
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsAddFeature, "true"));
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
+        _host.ActAs(_agent);
+
+        var id = (await _host.Send(new CreateFeatureCommand("Export orders", ""))).Value;
+        Assert.True((await _host.Send(new SaveDraftCommand(id, "# Export orders"))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitFeatureCommand(id, []))).IsSuccess);
+        Assert.Equal("analyze", (await _host.Send(new ClaimJobCommand(id))).Value.Job); // solo: accepted at once
+
+        // With approvals on, it needs someone else.
+        var second = (await _host.Send(new CreateFeatureCommand("Print a receipt", ""))).Value;
+        await _host.Send(new SaveDraftCommand(second, "# Print a receipt"));
+        var owners = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.ProjectOwner).Id;
+        Assert.True((await _host.Send(new SubmitFeatureCommand(second, [ApproverRef.Role(owners)]))).IsSuccess);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new RecordDecisionCommand(second, ApprovalDecision.Approved, null))).Error?.Kind);
+
+        var other = await _host.AddAgent("Approver Agent", BuiltInRoles.ProjectOwner);
+        _host.ActAs(other);
+        Assert.True((await _host.Send(new RecordDecisionCommand(second, ApprovalDecision.Approved, null))).IsSuccess);
     }
 
     [Fact]

@@ -229,6 +229,7 @@ ends with the next step. These are the commands that you start yourself:
 | Approver | approve or reject a feature | `/approve-feature <id>` |
 | Developer | take the next feature | `/pick-up-feature <id>`, then `/analyze`, `/design`, `/build` |
 | Developer | fix a bug | `/fix-bug <id>` |
+| Project owner | let agents build towards a finished app | `/vision`, then `fdd agent loop` |
 | Project owner | put features in order and plan them | `/features-list`, then `/plan` |
 | Anyone | change a feature that is complete | `/reopen-feature <id>` |
 
@@ -298,6 +299,7 @@ attachments, backups and upgrades.
 | Requirements, classes, schema changes, the core-system check | `/analyze` | developer |
 | Check an analysis with fresh eyes | `/criticize` | developer |
 | Derive features from the model; group them into feature sets and subject areas | `/features-list` | project owner, senior developer |
+| Describe the finished app, so agents build towards it | `/vision` | project owner |
 | Put the analyzed features in order; give each set a chief programmer and a month | `/plan` | project owner, stakeholders |
 | Design it as tasks | `/design` | developer, reviewed by a senior developer |
 | Build it, task by task | `/build` | developer |
@@ -341,13 +343,13 @@ developer, `/build` starts a fresh agent, which did not see the build, to review
 ### AI agents
 
 An AI agent that works on its own is a person of kind agent, with its own email, roles and token: `add_person` with
-`agent: true`. The server applies two fixed rules to agents: an agent never adds a new feature, and an agent never
-confirms that a feature is complete. Agents also cannot change settings, people, roles or connections, so they cannot
-give themselves more rights. The `agents.*` settings say which other steps agents may do:
+`agent: true`. Agents cannot change settings, people, roles or connections, so they cannot give themselves more
+rights. The `agents.*` settings, which only a human changes, say which steps agents may do:
 
 | Setting | Step | Default |
 |---|---|---|
 | `agents.enabled` | Everything: false stops every change an agent asks for | true |
+| `agents.add-feature` | Add new features: create, write and submit them | false |
 | `agents.approve-feature` | Approve or reject features | false |
 | `agents.clarify-feature` | Answer questions about a feature, change it | false |
 | `agents.analyze` | Analyze features | true |
@@ -357,16 +359,24 @@ give themselves more rights. The `agents.*` settings say which other steps agent
 | `agents.design-review` | Review designs | true |
 | `agents.build` | Build | true |
 | `agents.code-review` | Review code | true |
+| `agents.complete-feature` | Confirm that a feature is complete | false |
 | `agents.bugs` | Report, assess, fix and verify bugs | true |
 | `agents.schema` | Mark schema changes applied, DBA sign-off | false |
 
 When a step is off, the server refuses the agent with the setting's name, and the job stays for a human.
 
+To let agents add features and finish them, ask your AI agent to turn on `agents.add-feature` and
+`agents.complete-feature`. In solo, a submitted feature is accepted at once. In a team, the named approvers still
+approve it: turn on `agents.approve-feature` to let an agent be one, but nobody approves their own feature. The other
+rules stay: the code review must pass, and open review findings must be closed. "Complete" does not merge anything:
+the code stays on the branch `fdd/<ref>` until a human merges it.
+
 An agent works one job per session with `/agent-work`: `next_job` finds the most urgent job the agent may do (its own
-claims, then reviews, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
+claims, then completions when they are allowed, reviews, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
 matching skill. It never waits for a human: it asks with `request_clarification` or `ask_reporter` and stops. After
 `agents.max-review-rounds` (default 3) failed code reviews, agents stop building that feature, and `session_start`
-shows it to humans (`escalatedFromAgents`). Finished agent work waits for a human in `agentWorkToConfirm`.
+shows it to humans (`escalatedFromAgents`). Finished agent work waits for a human in `agentWorkToConfirm`; with
+`agents.complete-feature` on, `next_job` also gives it to an agent as the job `complete`.
 
 To see the agents: `session_start` shows humans what the agents work on now (`agentsAtWork`), and `agent_activity`
 (used by `/progress`) lists each agent's claims and its status changes of the last days, the work that waits for a
@@ -403,6 +413,43 @@ The machine needs no database. When the project folder already has the team serv
 `FDD_AGENT_TOKEN` or `--token-file <file>`, never from the command line, and the sessions get it the same way: no file
 holds it. The rules for agents are the same as in local mode, because the server enforces them.
 
+### The vision loop: agents build the app until it is done
+
+Instead of single features, you can give agents the end state. `/vision` interviews you and writes the vision: purpose,
+scope, limits, and numbered criteria that can be checked. You approve it. Then agents loop:
+
+1. One agent checks each criterion against the app, with evidence, and adds the features that are missing.
+2. The agents analyze, design, build, review and complete these features one by one. No agent reviews code it built.
+3. Back to 1, until every criterion is met.
+
+```powershell
+fdd agent add --name "Agent One" --roles developer,senior-developer
+fdd agent add --name "Agent Two" --roles developer,senior-developer
+fdd agent loop --verify "dotnet test"
+```
+
+- **Your main branch does not change.** The code goes to the branch `fdd/vis-<id>`. When the vision is achieved, you
+  test that branch and merge it.
+- **The runner tests, not only the agent.** Before a feature is completed, the runner merges it with the features before
+  it and runs `--verify` in a clean checkout. When that fails, the feature goes back to build with the output.
+- **Only you write and approve the vision.** A change makes it a draft, and the loop stops until you approve it again.
+  Agents can add only features that name one of its criteria, and never more than its `maxFeatures` (default 20).
+- **It stops** when the vision is achieved, at `--max-sessions` (50) or `--hours` (8), after three failed sessions in a
+  row, when a round adds nothing, or when features wait for a human. Run the same command to go on.
+
+The loop needs these settings on: `agents.add-feature`, `agents.complete-feature`, and the settings for analysis, design,
+build and code review (on by default). It runs without pauses in the preset `solo`. In the other presets it waits
+where a human confirms an analysis or reviews a design. With `agents.approve-feature` on, your approval of the vision
+also approves the features agents add for it.
+
+On a team server, give one token for each agent: `--token-file one.txt,two.txt`, or `FDD_AGENT_TOKEN` with commas.
+Run the loop on one machine: the vision's branch is in that clone, and the loop never pushes it.
+
+Each session uses your AI plan. One feature takes about five sessions. The loop has only run with stand-in sessions in
+the tests, not yet with a real AI agent: start with a small vision and a low `--max-sessions`, and read the logs in
+`<repository>.agents/logs/`. Agents run with your user's rights, and `--verify` runs code that agents wrote: use a
+machine or a container where that is acceptable.
+
 ## Supported AI agents
 
 The fdd server is a standard MCP server, and the skills use the open SKILL.md format, so FDD works with each AI agent
@@ -413,7 +460,7 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 
 | Agent | `--agent` | Skills | MCP config | Headless run (`fdd agent run --with`) | Tried in a real run |
 |---|---|---|---|---|---|
-| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Yes |
+| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Normal sessions: yes. Headless: not yet |
 | OpenAI Codex CLI | `codex` | `.agents/skills/` | `.codex/config.toml` | `codex exec`, with `-c mcp_servers.fdd...` | Not yet |
 | Gemini CLI | `gemini` | `.agents/skills/` | `.gemini/settings.json` | `gemini -p`, config from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | Not yet |
 | GitHub Copilot CLI | `copilot` | `.agents/skills/` | `.mcp.json` | `copilot -p`, with `--additional-mcp-config` | Not yet |
@@ -421,7 +468,8 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 | OpenCode | `opencode` | `.agents/skills/` | `opencode.json` | `opencode run`, config from `OPENCODE_CONFIG` | Not yet |
 
 "Not yet" means that FDD writes the files and commands from the agent's documentation, and the tests check them, but
-nobody has done a real run with that agent. If a run fails, `--command` changes the command line, and an issue on
+nobody has done a real run with that agent. No agent, also not Claude Code, has done a real headless job with
+`fdd agent run` yet: the tests use a stand-in session. If a run fails, `--command` changes the command line, and an issue on
 GitHub helps us fix the profile.
 
 Notes:

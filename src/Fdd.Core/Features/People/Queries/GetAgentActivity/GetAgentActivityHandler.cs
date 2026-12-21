@@ -3,6 +3,7 @@ using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
 using Fdd.Core.Persistence;
+using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.People.Queries.GetAgentActivity;
@@ -60,7 +61,9 @@ internal sealed class GetAgentActivityHandler(FddDbContext db, ICurrentUser user
             .OrderBy(w => w.Priority == null).ThenBy(w => w.Priority).ThenBy(w => w.CreatedAt)
             .ToListAsync(ct);
         var toConfirm = built.Where(w => w.IsReadyToConfirm(settings))
-            .Select(w => new WaitingItem(w.Id, w.Title, "built by an agent: check it, then confirm completion"))
+            .Select(w => new WaitingItem(w.Id, w.Title, settings.AgentsMay(SettingKeys.AgentsCompleteFeature)
+                ? "built by an agent: an agent may complete it, or you can check it and confirm completion"
+                : "built by an agent: check it, then confirm completion"))
             .Take(MaxPerList).ToList();
         var escalated = built.Where(w => !w.IsReadyToConfirm(settings) && w.IsEscalatedFromAgents(settings))
             .Select(w => new WaitingItem(w.Id, w.Title, $"agents failed its code review {w.RejectedCodeReviews} times: a human builds it now"))

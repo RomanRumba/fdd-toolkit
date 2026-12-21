@@ -1,6 +1,7 @@
 using Fdd.Core.Domain.Classes;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Projects;
+using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -24,6 +25,7 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.HasOne<ClassProfile>().WithMany().HasForeignKey(w => w.OwnerClassId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<WorkItem>().WithMany().HasForeignKey(w => w.RelatedFeatureId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<FeatureSet>().WithMany().HasForeignKey(w => w.FeatureSetId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Vision>().WithMany().HasForeignKey(w => w.VisionId).OnDelete(DeleteBehavior.Restrict);
 
         // Children belong to the aggregate and go with it.
         b.HasMany(w => w.Classes).WithOne().HasForeignKey(c => c.WorkItemId).OnDelete(DeleteBehavior.Cascade);

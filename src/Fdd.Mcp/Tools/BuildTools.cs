@@ -7,6 +7,7 @@ using Fdd.Core.Features.Build.Commands.UpdateTask;
 using Fdd.Core.Features.Build.Queries.GetBuild;
 using Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
+using Fdd.Core.Features.Review.Commands.ReturnToBuild;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -96,9 +97,22 @@ public sealed class BuildTools(IDispatcher dispatcher)
         return recorded.IsSuccess ? ToolResults.From(await dispatcher.Query(new GetBuildQuery(workItemId), ct)) : ToolResults.Fail(recorded.Error);
     }
 
+    [McpServerTool(Name = "return_to_build", Title = "Send reviewed code back to build")]
+    [Description(
+        "Sends a feature whose code review passed back to build, because its code conflicts with the code it must join, " +
+        "or the tests fail there. It counts as a review that asked for changes. Developers only.")]
+    public async Task<CallToolResult> ReturnToBuild(
+        [Description("The work item id.")] Guid workItemId,
+        [Description("What failed and what must change.")] string reason,
+        CancellationToken ct = default)
+    {
+        var returned = await dispatcher.Send(new ReturnToBuildCommand(workItemId, reason), ct);
+        return returned.IsSuccess ? ToolResults.From(await dispatcher.Query(new GetBuildQuery(workItemId), ct)) : ToolResults.Fail(returned.Error);
+    }
+
     [McpServerTool(Name = "complete_feature", Title = "Confirm a feature is done", Destructive = true)]
     [Description(
-        "Only when a developer confirms the feature is done: the definition of done is met and, when the project " +
+        "Only when a developer confirms the feature is done, or an agent when agents.complete-feature is on: the definition of done is met and, when the project " +
         "requires it, the code review passed. Review findings of minor severity or worse must be closed first " +
         "(dismiss_finding: fixed, or dismissed with a reason). Archives the feature file's final content, makes the owners' proposed " +
         "decisions and notes for it active, and returns the file to delete from the repo and any schema changes not " +

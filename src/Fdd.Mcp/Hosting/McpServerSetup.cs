@@ -43,8 +43,8 @@ internal static class McpServerSetup
         skips this, and so does an agent that works alone (/agent-work).
         Every tool acts as the person this server knows you as; list_people shows who that is (isYou)
         and gives the ids needed to name approvers, by person or by role. When that person is an agent (isAgent), no
-        human is in the conversation: follow the agent-work skill. Agents never add features or confirm completion,
-        and the agents.* settings limit the other steps.
+        human is in the conversation: follow the agent-work skill. The agents.*
+        settings say which steps agents may do; adding features and confirming completion are off by default.
         The server enforces the rules (roles, allowed status changes, approvals). Every refusal says why:
         - When it is about the input (a missing or wrong argument, text too long, an unknown value), correct the
           input and call again.
