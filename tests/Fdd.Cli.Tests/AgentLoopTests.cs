@@ -54,6 +54,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
         await GitOk(Repository, "config", "user.name", "Sam");
         await GitOk(Repository, "config", "user.email", "sam@example.test");
         await GitOk(Repository, "commit", "--allow-empty", "-m", "Start");
+        await ReadySetup.Commit(Repository, Ct);
 
         foreach (var name in new[] { "Agent One", "Agent Two" })
             Assert.Equal(0, await _bed.Run("agent", "add", "--name", name, "--roles", "developer,senior-developer"));
@@ -153,7 +154,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
         string[] Panel(string title) => [$"{title} panel-security", $"{title} panel-hosting", $"{title} panel-coding"];
         Assert.Equal(
         [
-            "round", "Total analyze", "Total design", "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
+            "verify", "round", "Total analyze", "Total design", "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
             "Receipt analyze", "Receipt design", "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
         ], _jobs);
         var vision = await Vision();
@@ -187,6 +188,29 @@ public sealed class AgentLoopTests : IAsyncLifetime
         await Send(_personId, new ChangeSettingCommand(SettingKeys.AgentsCompleteFeature, "false"));
         Assert.Equal(1, await _bed.Run("agent", "loop", "--no-verify"));
         Assert.Contains("agents.complete-feature is false", _bed.Out.ToString());
+    }
+
+    [Fact]
+    public async Task The_loop_does_not_start_before_the_setup_is_ready_and_the_tests_pass_on_the_base()
+    {
+        await Send(_personId, new ApproveVisionCommand());
+        var hosting = Path.Combine(Repository, "docs", "hosting-stack.md");
+        await File.WriteAllTextAsync(hosting, "# Hosting stack\n\n## Where it runs\n\n<!-- Servers -->\n\n## Environments\n\n## Limits\n", Ct);
+        await GitOk(Repository, "commit", "-am", "Hosting back to the template");
+        _bed.AgentSession = (_, _) => throw new InvalidOperationException("No session should start.");
+
+        Assert.Equal(1, await _bed.Run("agent", "loop", "--no-verify"));
+        Assert.Contains("docs/hosting-stack.md: \"Where it runs\" is still the template.", _bed.Error.ToString());
+
+        await ReadySetup.Commit(Repository, Ct);
+        _bed.AgentSession = (session, _) =>
+        {
+            Assert.Equal(["check"], session.Command);
+            return Task.FromResult<int?>(1);
+        };
+        Assert.Equal(1, await _bed.Run("agent", "loop", "--verify", "check"));
+        Assert.Contains("the tests fail on fdd/vis-", _bed.Out.ToString());
+        Assert.Contains("before any agent works", _bed.Out.ToString());
     }
 
     [Fact]

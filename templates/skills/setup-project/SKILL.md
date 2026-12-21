@@ -60,9 +60,14 @@ practice for **this** kind of system (from the project description) and **this**
 2. **Architecture and `docs/coding-rules.md`**: see the next section.
 3. **`docs/db-overview.md`**: the database type and how it is run, conventions, what counts as each **schema
    impact level** (small, medium, large) in this system, and **what counts as core**.
-4. **`docs/restrictions.md`**: what is not allowed. /analyze, /design and /build stop and ask when something would
-   break one.
-5. **`docs/hosting-stack.md`**: where it runs, the environments, and limits a design must respect.
+4. **`docs/restrictions.md`**: what is not allowed, and **security and private data**: the private or personal data
+   and who may see it, the laws and standards to follow, how users sign in, what is never logged or sent outside.
+   /analyze, /design and /build stop and ask when something would break one, and the security expert of the agent
+   panel checks every change against it.
+5. **`docs/hosting-stack.md`**: where it runs, the environments, and limits a design must respect. Be concrete: the
+   services and their versions, regions, how a release reaches production, the environment variables and secrets the
+   hosting gives, and the cost or size limits. The hosting expert of the agent panel decides from it whether a change
+   alters the hosting.
 
 ## Architecture and coding rules
 
@@ -137,3 +142,8 @@ Give a short list of what was set up, what was skipped, and the next step:
 
 When a setup document is still the template, say which one, and that /design, /build and /review cannot check
 against it until it is filled in.
+
+**Before agents work alone** (`/vision` and `fdd agent loop`), the setup must be complete: every required section of
+the documents above filled in, the domain model, at least one decision record, the walking skeleton for a new
+project, and the project's tests passing. Commit the documents, then run `fdd agent ready` in a terminal: it lists
+what is still missing.

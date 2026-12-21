@@ -20,45 +20,89 @@ The user said: $ARGUMENTS
 Call `get_vision`. When there is one, show in a few lines: its title and status, the criteria with what the last check
 found, and how many features are done and open. When the user only asked for that, stop here.
 
-Then check that agents have a base to work on. Say what is missing, and give the skill for it:
+## 2. Check that the setup is ready
 
-- `docs/project-description.md`, `docs/hosting-stack.md` and `docs/coding-rules.md` are filled in, not the template:
-  `/setup-project`.
-- `search_classes` with no text shows the classes of the model: `/model` for a new project, or
-  `/import-domain-model` for a database that exists.
+A vision lets agents work alone. Each stage is a fresh agent that knows only the repository, and the agent panel
+checks every gate against the setup documents. So the setup must be concrete before the interview starts. Check:
 
-These files must be committed: agents see only what is in git.
+1. **The documents.** Run `fdd agent ready` in a terminal, in the project folder. It lists each setup document or
+   section that is missing, still the template, or not committed: the project description, the coding rules
+   (summary, architecture, request pipeline, data access, configuration and secrets, tests, the tools that enforce
+   them), the database overview, the hosting stack, the restrictions with security and private data, the domain
+   model, and the decision records. `fdd agent loop` does not start while it finds gaps.
+2. **The tests.** Ask for the command that builds and tests the project, and run it on the main branch. It must pass:
+   the loop runs it before agents start, and after each feature. A new project with no code yet needs its walking
+   skeleton first (`/setup-project` offers it).
+3. **People.** `list_people`: at least one human senior developer or project owner, because the panel sends work
+   to them. At least one agent (`fdd agent add`).
+4. **Notifications.** `get_settings` and the connections: without a notification channel, humans see a human review
+   only in `/session-start`. Recommend the **notifications** skill.
 
-## 2. Interview
+For each gap, say what is missing and give the skill for it: `/setup-project <document>`, `/model` for a new
+project, `/import-domain-model` for a database that exists. Then stop. Continue only when `fdd agent ready` passes
+and the tests pass. When the user wants to write the vision now and set up later, you can interview and save a draft,
+but say that it cannot run until the setup is ready.
 
-Follow the **grill-me** skill. Ask about:
+## 3. Interview
 
-- **Purpose and users**: who uses the app, and what they can do at the end that they cannot do now.
-- **In scope and out of scope.** Out of scope is as important: agents must not build it.
-- **Limits**: technology, look, languages, data that is private, how fast, how many users.
-- **Business rules** that an agent could guess wrong: amounts, rounding, who may do what.
+Interview the user as `/new-feature` does, with the **grill-me** skill: one question at a time, concrete examples,
+a play-back after each block of answers, and firmer questions when answers are vague or contradict each other. The
+vision is bigger than a feature, and no agent can ask the user later, so go deeper. You are done only when every
+criterion can be checked without asking the user, and an agent would not need to guess anything.
 
-## 3. Write the criteria
+Read `docs/project-description.md`, `docs/domain-model.md` and `docs/restrictions.md` first, so the questions fit
+the system. Then cover, in this order, and skip what is already clear:
+
+- **Purpose and users**: who uses the app, how often, and what each kind of user can do at the end that they cannot
+  do now. What happens today without it.
+- **The journeys**: for each kind of user, walk through the main tasks step by step, as a use case: actor, action,
+  visible result, and the decision points ("if ..., then ..."). "Walk me through the last time this happened" is
+  better than "how should it work".
+- **In scope and out of scope.** Out of scope is as important: agents must not build it. Challenge each item that is
+  vague, such as "reports" or "admin".
+- **Business rules** that an agent could guess wrong: amounts, rounding, dates and time zones, limits, who may do
+  what, what happens when something goes wrong.
+- **Data**: what is kept, for how long, which data is private, and data that must be imported or migrated.
+- **Limits**: technology, look, languages, how fast, how many users, devices. Check them against
+  `docs/hosting-stack.md` and `docs/restrictions.md`, and say when an answer breaks one: then a human must change
+  that document first.
+- **Done**: how the user will know that the app is finished. This becomes the criteria.
+- **Size**: if the vision needs more than about 20 features, help split it into a first vision and later ones.
+
+Save after each block of answers with `save_vision` (the whole text every time, and the criteria so far), with
+unanswered points under `## Open questions`. Then the interview can stop and resume: read `get_vision`, summarize
+where it stands in a few lines, and continue with the first open question. Never invent an answer: when the user does
+not know, record it as an open question and ask whether someone else can answer it. `approve_vision` is refused
+while open questions remain.
+
+## 4. Write the criteria
 
 The criteria decide when the agents stop. Each one is a result that someone can check by running the app or its tests:
 
 - Good: "A cashier scans two products, takes cash, and gets a receipt with the correct total and change."
 - Bad: "The app is user-friendly." "The code is clean."
 
+For each criterion, check with the user: who does it, what they do, what they see at the end, and the rules that
+apply. A criterion that needs a business rule names it or points to it in the text.
+
 Five to fifteen are usually enough. Order them: what the others need comes first. For the first try with agents, suggest
 a small vision: three to five features show whether the setup works.
 
-## 4. Save
+## 5. Save
 
 Show the text and the criteria, and change them until the user agrees. Then call `save_vision` with:
 
 ```markdown
 ## Purpose
 ## Users
+## Journeys
 ## In scope
 ## Out of scope
-## Limits
 ## Business rules
+## Data
+## Limits
+## Open questions
+None.
 ```
 
 `maxFeatures` is the most features the agents may add; ask when the user has no idea what to expect (default 20). When you
@@ -66,7 +110,7 @@ change a vision that has features, add new criteria at the end: features keep th
 
 A saved vision is a draft. Agents stop working on it until it is approved again.
 
-## 5. Approve and start
+## 6. Approve and start
 
 Tell the user what the approval means: agents then add, build and complete features on their own, without asking about
 each one. Call `approve_vision` only when the user says so in clear words.
@@ -86,7 +130,7 @@ fdd agent add --name "Agent Two" --roles developer,senior-developer
 fdd agent loop --verify "dotnet test"
 ```
 
-Two agents are needed: no agent reviews code that it built. Each session uses the tokens of the user's AI plan, so name
+One agent is enough: the agent panel reviews each gate in fresh sessions. Each session uses the tokens of the user's AI plan, so name
 the limits: `--max-sessions` (default 50; one feature takes about five) and `--hours` (default 8).
 
 The code goes to the branch `fdd/vis-<id>`. The loop never changes the main branch. When the vision is achieved, the

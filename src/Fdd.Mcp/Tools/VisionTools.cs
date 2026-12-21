@@ -25,20 +25,21 @@ public sealed class VisionTools(IDispatcher dispatcher)
 
     [McpServerTool(Name = "save_vision", Title = "Write the vision")]
     [Description(
-        "Writes the end state the user wants for the app, with numbered criteria that can be checked. It becomes a draft: " +
+        "Writes the end state the user wants for the app, with numbered criteria that can be checked. Save after each block of " +
+        "the interview, with what is not answered under '## Open questions'. It becomes a draft: " +
         "agents stop working on it until it is approved again. After an achieved vision, this starts a new one. " +
         "Humans only: stakeholders and project owners.")]
     public async Task<CallToolResult> SaveVision(
         [Description("Short title of the end state.")] string title,
         [Description("The complete vision, in Markdown: purpose, users, in scope, out of scope, limits.")] string content,
-        [Description("The results that must be true at the end, in order. Each can be checked in the app. Add new ones at the end: features keep the number of their criterion.")] string[] criteria,
+        [Description("The results that must be true at the end, in order; empty early in the interview. Each can be checked in the app. Add new ones at the end: features keep the number of their criterion.")] string[] criteria,
         [Description("The most features agents may add. Default 20.")] int? maxFeatures = null,
         CancellationToken ct = default) =>
         await Changed(await dispatcher.Send(new SaveVisionCommand(title, content, criteria, maxFeatures), ct), ct);
 
     [McpServerTool(Name = "approve_vision", Title = "Approve the vision")]
     [Description(
-        "Only when the user says so in words. Lets agents add, build and complete features for the vision on their own, as " +
+        "Only when the user says so in words. Refused while the vision has no criteria or has open questions. Lets agents add, build and complete features for the vision on their own, as " +
         "far as the agents.* settings allow. Humans only: project owners and the CEO.")]
     public async Task<CallToolResult> ApproveVision(
         CancellationToken ct = default) =>

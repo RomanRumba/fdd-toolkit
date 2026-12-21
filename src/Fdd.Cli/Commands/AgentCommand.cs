@@ -18,6 +18,7 @@ internal static class AgentCommand
         """
         fdd agent add  --name <name> [--email <email>] [--roles developer,senior-developer]
         fdd agent list
+        fdd agent ready
         fdd agent run  [--agent <name, email or id>] [--jobs 1] [--parallel 1] [--timeout 60]
                        [--base <branch>] [--with <ai agent>] [--command "<command line>"]
         fdd agent run  --url <team server> [--token-file <file>] [same options, without --agent]
@@ -32,6 +33,10 @@ internal static class AgentCommand
                     default role: developer. On a team server, add agents with add_person (agent: true)
                     and make each a token with fdd token create on the server.
           list      Lists the project's agents (local mode).
+          ready     Checks that the setup is ready for agents that work alone: the setup documents in docs/
+                    (project description, coding rules, database overview, hosting stack, restrictions and
+                    security, domain model, decision records) are filled in, not the template, and committed.
+                    Exit code 0 when ready, 1 with the list of what is missing. fdd agent loop checks it too.
           run       Takes up to --jobs jobs from the queue for one agent, --parallel at a time. For each job it
                     claims the job as the agent, makes a git worktree on the branch fdd/<ref> next to the
                     repository (<repository>.agents/), and starts an agent session there with the agent's own
@@ -52,7 +57,10 @@ internal static class AgentCommand
                     The loop never changes the base branch: test the result yourself, then merge it.
                     It stops when the vision is achieved (exit code 0), or (exit code 1) at a limit, when something
                     waits for a human, or when a round adds nothing. Run it again to go on.
-                    Use two or more agents with the roles developer,senior-developer: no agent reviews code it built.
+                    It does not start when fdd agent ready finds gaps, or when --verify fails on the vision's
+                    branch before any agent works.
+                    Use agents with the roles developer,senior-developer. A panel of three fresh sessions
+                    (security, hosting, coding) decides each review gate.
                     Default: all the project's agents. On a team server, give one token for each, with commas.
                     --no-verify  Do not run tests; trust the agents. Not recommended.
                     With claude, the first word of --verify (such as dotnet) is added to the tools it may run.
@@ -69,12 +77,14 @@ internal static class AgentCommand
                     FDD_AGENT_COMMAND sets it too.
           --dir     The project folder. Default: the current folder.
 
-          A different agent reviews the code an agent built: run one agent that builds and one that reviews.
+          The agent panel reviews the code an agent built, in three fresh sessions: one agent can do both.
         """;
 
     public static async Task<int> Run(CliArgs args, string? action, CliEnvironment env, CancellationToken ct)
     {
         var projectDirectory = Path.GetFullPath(args["dir"] ?? env.CurrentDirectory);
+        if (action == "ready")
+            return await SetupReadiness.Report(env, projectDirectory, ct);
 
         // Team mode: the server from --url, or the http entry in .mcp.json. The agent signs in with its own token.
         var teamUrl = args["url"] ?? new McpJsonFile(projectDirectory).ReadFddUrl();
@@ -374,6 +384,11 @@ internal static class AgentCommand
         var (work, exit) = await Prepare(args, env, queues, TimeSpan.FromMinutes(minutes), projectDirectory, ct, verify?[0]);
         if (work is null)
             return exit;
+        if (await SetupReadiness.Gaps(projectDirectory, ct) is { Count: > 0 } gaps)
+        {
+            await env.Error.WriteLineAsync("fdd agent loop: " + SetupReadiness.Explain(gaps));
+            return 1;
+        }
         var profile = work.Runner.Profile;
         await env.Out.WriteLineAsync($"{string.Join(", ", queues.Select(q => q.AgentName))} with {profile.DisplayName}"
             + (profile.Tried ? "" : NotTried) + $", from {work.BaseBranch}.");

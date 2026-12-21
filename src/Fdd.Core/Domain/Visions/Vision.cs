@@ -71,8 +71,8 @@ public sealed class Vision : AggregateRoot, IVersioned
             return Error.Invalid($"A vision needs a title of at most {TitleLength} characters.");
         if (string.IsNullOrWhiteSpace(content))
             return Error.Invalid("The vision is empty.");
-        if (criteria.Count is 0 or > MaxCriteria || criteria.Any(string.IsNullOrWhiteSpace))
-            return Error.Invalid($"Give 1 to {MaxCriteria} criteria, each a result that someone can check in the app.");
+        if (criteria.Count > MaxCriteria || criteria.Any(string.IsNullOrWhiteSpace))
+            return Error.Invalid($"Give at most {MaxCriteria} criteria, each a result that someone can check in the app.");
         if (maxFeatures is < 1 or > MaxMaxFeatures)
             return Error.Invalid($"The most features agents may add is 1 to {MaxMaxFeatures}.");
 
@@ -99,10 +99,39 @@ public sealed class Vision : AggregateRoot, IVersioned
     {
         if (Status != VisionStatus.Draft)
             return Error.Conflict($"Only a draft vision is approved; this one is {Status}.");
+        if (_criteria.Count == 0)
+            return Error.Conflict("The vision has no criteria yet: agents would not know when they are done.");
+        if (OpenQuestions(Content) is { Count: > 0 } open)
+            return Error.Conflict($"The vision has {open.Count} open question(s), and no agent can ask the user while it works: "
+                + $"{string.Join("; ", open)}. Answer them with /vision, then approve.");
         Status = VisionStatus.Approved;
         ApprovedById = by;
         ApprovedAt = now;
         return Result.Ok();
+    }
+
+    /// <summary>
+    /// The lines under "## Open questions" in the text, except "None": the interview records what the user could not
+    /// answer there, and agents must not guess it.
+    /// </summary>
+    public static IReadOnlyList<string> OpenQuestions(string content)
+    {
+        var open = new List<string>();
+        var inside = false;
+        foreach (var raw in content.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith('#'))
+            {
+                inside = line.TrimStart('#').Trim().Equals("Open questions", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            var text = line.TrimStart('-', '*', ' ').Trim().TrimEnd('.');
+            if (inside && text.Length > 0 && !text.Equals("None", StringComparison.OrdinalIgnoreCase)
+                && !text.StartsWith("<!--", StringComparison.Ordinal))
+                open.Add(text);
+        }
+        return open;
     }
 
     /// <summary>Starts a round: one agent checks the criteria and adds what is missing. The same agent may start it again.</summary>

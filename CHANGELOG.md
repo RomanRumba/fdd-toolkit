@@ -38,10 +38,21 @@ stage. Runners and agent skills from 0.18.0 stop at these steps: run `fdd skills
   hosting infrastructure, a new security risk, a change to the coding structure, or `agents.max-review-rounds` rounds in a
   row with problems send it to a human: `session_start` shows it to senior developers and project owners
   (`humanReviewNeeded`), and the notification event `human-review-needed` tells them.
+- **A setup that is ready before agents work alone**: `fdd agent ready` checks that the setup documents are filled in,
+  not the template, and committed: the project description, the coding rules, the database overview, the hosting stack,
+  the restrictions with a new section *Security and private data*, the domain model and at least one decision record.
+  `fdd agent loop` does not start until it passes, and it runs `--verify` on the vision's branch before agents start.
+- **`/vision` interviews like `/new-feature`**, and deeper: the setup check first, then the journeys of each kind of user,
+  scope, business rules, data and limits, with a draft saved after each block and `## Open questions` for what is not
+  answered.
 - The queue job `revise`: an agent rewrites a feature it wrote when its approval was rejected (`agents.clarify-feature`).
   A design with changes requested is a `design` job again.
 
 ### Changed
+- `approve_vision` is refused while the vision has no criteria or has open questions. `save_vision` takes a draft
+  without criteria, early in the interview.
+- The template `docs/restrictions.md` has two sections: *What is not allowed*, and *Security and private data*. In a
+  project made before, `fdd agent ready` asks for both: run `/setup-project restrictions`.
 - `record_decision`, `confirm_analysis`, `review_design` and `record_review_verdict` are refused for agents: the panel
   decides. Humans decide gates as before, and a human still reviews code alone.
 - A feature for an approved vision, in a project that wants approvals, is approved by the agent panel for the

@@ -480,8 +480,32 @@ holds it. The rules for agents are the same as in local mode, because the server
 
 ### The vision loop: agents build the app until it is done
 
-Instead of single features, you can give agents the end state. `/vision` interviews you and writes the vision: purpose,
-scope, limits, and numbered criteria that can be checked. You approve it. Then agents loop:
+Instead of single features, you can give agents the end state.
+
+**First, a setup that is ready.** Each agent knows only what the repository tells it, and the agent panel checks every
+change against the setup documents. So before `/vision`, `/setup-project` must have filled in, and you must have
+committed:
+
+| Document | What must be defined |
+|---|---|
+| `docs/project-description.md` | what the system is, who uses it, its main parts |
+| `docs/coding-rules.md` | summary, architecture, request pipeline, data access, configuration and secrets, tests, the tools that enforce the rules |
+| `docs/db-overview.md` | the database, how it works, what counts as core |
+| `docs/hosting-stack.md` | where it runs, the environments, the limits |
+| `docs/restrictions.md` | what is not allowed, security and private data |
+| `docs/domain-model.md` | the classes of the domain model |
+| `docs/decisions/` | at least one decision record |
+
+`fdd agent ready` lists what is still missing, and `fdd agent loop` does not start until it passes. The loop also runs
+your tests on the vision's branch before agents start, so a new project needs its walking skeleton first. `/vision`
+also checks that a human senior developer or project owner can receive the human reviews, and recommends a
+notification channel.
+
+**Then the vision.** `/vision` interviews you as `/new-feature` does (one question at a time, examples, a play-back
+after each block), but deeper: the journeys of each kind of user, scope, business rules, data and limits, until every
+criterion can be checked without asking you. It saves a draft after each block, with what you could not answer under
+`## Open questions`. A vision with open questions or without criteria cannot be approved. You approve it. Then agents
+loop:
 
 1. One agent checks each criterion against the app, with evidence, and adds the features that are missing.
 2. The agents analyze, design, build and complete these features one by one. A panel of three fresh agents decides
@@ -489,8 +513,8 @@ scope, limits, and numbered criteria that can be checked. You approve it. Then a
 3. Back to 1, until every criterion is met.
 
 ```powershell
+fdd agent ready
 fdd agent add --name "Agent One" --roles developer,senior-developer
-fdd agent add --name "Agent Two" --roles developer,senior-developer
 fdd agent loop --verify "dotnet test"
 ```
 

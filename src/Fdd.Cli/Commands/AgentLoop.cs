@@ -47,10 +47,12 @@ internal sealed class AgentLoop(
             $"Vision {vision.Ref}: \"{vision.Title}\", {vision.Criteria.Count(c => c.IsMet)} of {vision.Criteria.Count} criteria met. The code goes to the branch {_branch}.");
         await env.Out.WriteLineAsync(
             $"Limits: {limits.MaxSessions} sessions, {limits.Duration.TotalHours:0.#} hours, {vision.MaxFeatures} features. Tests: {(limits.Verify is { } v ? string.Join(' ', v) : "none (--no-verify)")}.");
-        if (agents.Count == 1)
-            await env.Out.WriteLineAsync("Note: there is one agent, and an agent does not review code that it built. Add a second one with fdd agent add.");
         foreach (var pause in vision.Pauses ?? [])
             await env.Out.WriteLineAsync($"The loop will wait here: {pause}.");
+
+        // Agents build on the vision's branch: when its tests fail already, every feature would fail them too.
+        if (await VerifyBase(vision.Ref, ct) is { } baseProblem)
+            return await Stop(baseProblem);
 
         // A loop that was stopped can leave a completed feature that never joined the vision's branch.
         foreach (var done in vision.Features.Where(f => f.Status == WorkItemStatus.Completed))
@@ -240,6 +242,37 @@ internal sealed class AgentLoop(
     }
 
     /// <summary>Puts a completed feature on the vision's branch. Returns why it cannot, or null.</summary>
+    /// <summary>Runs --verify on the vision's branch as it is. Returns why the loop must not start, or null.</summary>
+    private async Task<string?> VerifyBase(string reference, CancellationToken ct)
+    {
+        if (limits.Verify is null)
+            return null;
+        await env.Out.WriteLineAsync($"Testing {_branch} before the agents start.");
+        var commit = (await Git.Run(runner.Repository, "rev-parse", _branch)).Output;
+        var checkout = Path.Combine(runner.AgentsDirectory, "verify");
+        if (await runner.Checkout(checkout, commit, ct) is { } checkoutProblem)
+            return checkoutProblem;
+        try
+        {
+            var log = runner.LogPath(reference, "verify");
+            var exit = await env.RunAgentSession(
+                new AgentSession(limits.Verify, runner.ProjectIn(checkout), log, limits.VerifyTimeout,
+                    new Dictionary<string, string> { [TeamAgentQueue.TokenVariable] = "" }), ct);
+            return exit == 0 ? null
+                : $"the tests fail on {_branch} before any agent works: `{string.Join(' ', limits.Verify)}` "
+                    + (exit is null ? $"did not end in {limits.VerifyTimeout.TotalMinutes:0} minutes." : $"ended with exit code {exit}.")
+                    + $" Fix the base first, so that each feature is tested on code that works. Log: {log}";
+        }
+        catch (FileNotFoundException e)
+        {
+            return $"the test command could not start: {e.Message.Replace("--command", "--verify", StringComparison.Ordinal)}";
+        }
+        finally
+        {
+            await runner.RemoveCheckout(checkout);
+        }
+    }
+
     private async Task<string?> Join(string reference, string? verified, CancellationToken ct)
     {
         var branch = SessionRunner.BranchOf(reference);

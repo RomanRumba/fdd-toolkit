@@ -156,6 +156,25 @@ public sealed class VisionTests : IAsyncLifetime
         Assert.Contains((await View()).Pauses, p => p.Contains("reviews each design"));
     }
 
+    [Fact]
+    public async Task The_interview_saves_drafts_and_the_vision_is_approved_only_with_criteria_and_no_open_questions()
+    {
+        _host.ActAs(_owner);
+        var early = "## Purpose\nSell products.\n\n## Open questions\n- Is the receipt printed or sent by email?\n- <!-- add more -->\n";
+        Assert.True((await _host.Send(new SaveVisionCommand("A shop", early, []))).IsSuccess);
+        Assert.Contains("no criteria", (await _host.Send(new ApproveVisionCommand())).Error?.Message);
+
+        Assert.True((await _host.Send(new SaveVisionCommand("A shop", early, ["A sale has a total."]))).IsSuccess);
+        var refused = await _host.Send(new ApproveVisionCommand());
+        Assert.Equal(ErrorKind.Conflict, refused.Error?.Kind);
+        Assert.Contains("1 open question(s)", refused.Error?.Message);
+        Assert.Contains("printed or sent by email", refused.Error?.Message);
+
+        var answered = "## Purpose\nSell products.\n\n## Business rules\n- The receipt is sent by email.\n\n## Open questions\nNone.\n";
+        Assert.True((await _host.Send(new SaveVisionCommand("A shop", answered, ["A sale has a total."]))).IsSuccess);
+        Assert.True((await _host.Send(new ApproveVisionCommand())).IsSuccess);
+    }
+
     // ---- Helpers ----
 
     private async Task Save(int maxFeatures = 5)

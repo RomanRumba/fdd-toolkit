@@ -49,6 +49,7 @@ public sealed partial class TeamAgentRunnerTests : IAsyncLifetime
         Directory.CreateDirectory(_bed.ProjectDirectory);
         await GitOk(_bed.ProjectDirectory, "init", "-b", "main");
         await GitOk(_bed.ProjectDirectory, "-c", "user.name=Sam", "-c", "user.email=sam@example.test", "commit", "--allow-empty", "-m", "Start");
+        await ReadySetup.Commit(_bed.ProjectDirectory, Ct, "-c", "user.name=Sam", "-c", "user.email=sam@example.test");
     }
 
     public async ValueTask DisposeAsync()
