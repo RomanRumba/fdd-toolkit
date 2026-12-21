@@ -267,6 +267,50 @@ namespace Fdd.Core.Persistence.Migrations
                     b.ToTable("ClassRelationships", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SyncedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SyncedById");
+
+                    b.HasIndex("ProjectId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("CodeSyncPoints", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Integrations.Attachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1040,6 +1084,10 @@ namespace Fdd.Core.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DeliveredIn")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1613,6 +1661,21 @@ namespace Fdd.Core.Persistence.Migrations
                     b.HasOne("Fdd.Core.Domain.Classes.ClassProfile", null)
                         .WithMany()
                         .HasForeignKey("ToClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("SyncedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -14,6 +14,10 @@ What to set up: $ARGUMENTS (nothing means the whole setup, in the order below; o
 
 Do not start a feature during the setup. Features come after it (see the end).
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder, read the project's code and
+its documents in the code folder, and write the setup documents here. Write nothing in the code folder. At the end, tell the
+user to run `/sync-code` once, to save the commit that these documents describe.
+
 ## First: a new project or an existing one
 
 Look at the repository before you ask anything:

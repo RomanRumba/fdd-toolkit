@@ -36,13 +36,7 @@ internal sealed class ConfirmCompletionHandler(FddDbContext db, ICurrentUser use
         if (!completed.IsSuccess)
             return completed.Error;
 
-        // What the owners proposed for this feature now holds.
-        var decisions = await db.ClassDecisions.Where(d => d.WorkItemId == item.Id).ToListAsync(ct);
-        var notes = await db.ClassNotes.Where(n => n.WorkItemId == item.Id).ToListAsync(ct);
-        var activated = decisions.Count(d => d.Status == Domain.Classes.EntryStatus.Proposed)
-                        + notes.Count(n => n.Status == Domain.Classes.EntryStatus.Proposed);
-        decisions.ForEach(d => d.Activate());
-        notes.ForEach(n => n.Activate());
+        var activated = await db.ActivateEntriesAsync(item.Id, ct);
 
         var unapplied = await SchemaChangeReader.Read(db, db.SchemaChanges.Where(s => s.WorkItemId == item.Id
             && (s.Status == SchemaChangeStatus.Pending || s.Status == SchemaChangeStatus.Confirmed)), ct);

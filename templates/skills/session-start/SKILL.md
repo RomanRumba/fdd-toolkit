@@ -44,6 +44,12 @@ If every list is empty, say there is nothing waiting, in one line.
 first, in one line: "The project setup is not complete: run /setup-project." Then do not suggest `/new-feature`
 until the setup is done.
 
+**Code changed since the last sync** (for senior developers and project owners): call `get_code_sync`. When `synced` is true and the
+code is on this computer (this repository, or the code folder that `CLAUDE.md` or `AGENTS.md` names), count the changes
+since then without fetching: `git -C <code> rev-list --count --first-parent --invert-grep --grep="FDD-" <commit>..<branch>`
+(`origin/<branch>` when it exists). When there are any, add one line: "N changes since the last code sync: `/sync-code`." When
+the command fails, or the count is 0, say nothing.
+
 For project owners, senior developers and the CEO, also call `get_progress` and add one line: the project's
 percentage, and any **late** feature sets by name (suggest `/progress` for more). Leave the line out when nothing is
 late and the user did not ask about progress.

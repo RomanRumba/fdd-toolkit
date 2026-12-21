@@ -272,6 +272,50 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.ToTable("ClassRelationships", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SyncedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SyncedById");
+
+                    b.HasIndex("ProjectId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("CodeSyncPoints", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Integrations.Attachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1045,6 +1089,10 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DeliveredIn")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1618,6 +1666,21 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.HasOne("Fdd.Core.Domain.Classes.ClassProfile", null)
                         .WithMany()
                         .HasForeignKey("ToClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("SyncedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

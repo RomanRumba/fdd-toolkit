@@ -15,6 +15,7 @@ namespace Fdd.Cli
             Commands:
               init        Set up the toolkit for the project in this folder.
               update      Bring this project to the installed toolkit version (database, server, skills).
+              adopt       Move FDD from a folder of its own (init --code) into the codebase.
               downgrade   Bring the database back to an older toolkit version (run it with the newer one).
               migrate     Upgrade the project's database to the current schema.
               backup      Copy the project's SQLite database (safe while the server runs).
@@ -60,6 +61,11 @@ namespace Fdd.Cli
                     return 0;
                 case "update":
                     return await UpdateCommand.Run(args, env, ct);
+                case "adopt" when args.Has("help"):
+                    await env.Out.WriteLineAsync(AdoptCommand.Help);
+                    return 0;
+                case "adopt":
+                    return await AdoptCommand.Run(args, env, ct);
                 case "downgrade" when args.Has("help"):
                     await env.Out.WriteLineAsync(DowngradeCommand.Help);
                     return 0;

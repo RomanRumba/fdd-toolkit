@@ -9,6 +9,7 @@ using Fdd.Core.Features.Classes.Commands.CreateClass;
 using Fdd.Core.Features.Connections.Commands.AddConnection;
 using Fdd.Core.Features.Connections.Commands.RemoveConnection;
 using Fdd.Core.Features.Connections.Commands.ResolveMissingExternal;
+using Fdd.Core.Features.CodeSync.Commands.RecordDeliveredFeature;
 using Fdd.Core.Features.Connections.Commands.SetSyncMapping;
 using Fdd.Core.Features.Connections.Queries.ListConnections;
 using Fdd.Core.Features.Planning.Commands.SetPriorities;
@@ -303,6 +304,26 @@ public sealed class ExternalSyncTests : IAsyncLifetime
         var removed = await _host.Send(new RemoveConnectionCommand(_connection));
 
         Assert.Equal(ErrorKind.Conflict, removed.Error?.Kind);
+    }
+
+    [Fact]
+    public async Task A_feature_built_outside_is_never_created_again_in_the_tracker_it_came_from()
+    {
+        await MapIt();
+        _host.ActAs(_author);
+        var draft = (await _host.Send(new CreateFeatureCommand("Print a receipt", ""))).Value;
+        _host.ActAs(_owner);
+        var merged = _host.Clock.Now.UtcDateTime.AddDays(-1);
+        var command = new RecordDeliveredFeatureCommand("PR 42", merged, "# Receipt", "Email a receipt", "", ExternalConnectionId: _connection, ExternalId: "77");
+
+        Assert.True((await _host.Send(command)).IsSuccess);
+        Assert.True((await _host.Send(new RecordDeliveredFeatureCommand("PR 43", merged, "# Receipt", WorkItemId: draft))).IsSuccess); // known here, not linked
+        await Sync();
+
+        Assert.Empty(_tracker.Calls);
+        Assert.Equal("77", (await _host.Db(db => db.ExternalSyncMap.SingleAsync(Ct))).ExternalId);
+        var again = await _host.Send(command with { DeliveredIn = "PR 44", Title = "Send a receipt" });
+        Assert.Contains("already linked to \"Email a receipt\"", again.Error!.Message);
     }
 
     // ---- Helpers ----

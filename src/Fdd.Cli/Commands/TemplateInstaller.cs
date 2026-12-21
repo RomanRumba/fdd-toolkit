@@ -201,6 +201,33 @@ internal static class TemplateInstaller
         return names.Select(n => AgentProfile.All[n]).ToList();
     }
 
+    private const string CodeKey = "code";
+
+    /// <summary>Where the code is, when FDD works from a folder of its own (see <see cref="CodeFolder"/>); else null.</summary>
+    public static async Task<string?> ReadCodeFolder(string projectDirectory, CancellationToken ct)
+    {
+        var path = Path.Combine(projectDirectory, RecordFile);
+        return File.Exists(path) ? TryParse(await File.ReadAllTextAsync(path, ct))?[CodeKey]?.GetValue<string>() : null;
+    }
+
+    public static async Task WriteCodeFolder(string projectDirectory, string code, CancellationToken ct)
+    {
+        var path = Path.Combine(projectDirectory, RecordFile);
+        var root = File.Exists(path) ? TryParse(await File.ReadAllTextAsync(path, ct)) ?? new JsonObject() : new JsonObject();
+        root[CodeKey] = code;
+        await File.WriteAllTextAsync(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+    }
+
+    /// <summary>Copies the record to the codebase, without the code folder: the files are there now. Keeps one that exists.</summary>
+    public static async Task CopyRecord(string fromDirectory, string toDirectory, CancellationToken ct)
+    {
+        var target = Path.Combine(toDirectory, RecordFile);
+        if (File.Exists(target) || TryParse(await File.ReadAllTextAsync(Path.Combine(fromDirectory, RecordFile), ct)) is not { } root)
+            return;
+        root.Remove(CodeKey);
+        await File.WriteAllTextAsync(target, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+    }
+
     private static async Task<IReadOnlyList<string>> ReadAgentNames(string projectDirectory, CancellationToken ct, bool recordedOnly = false)
     {
         var path = Path.Combine(projectDirectory, RecordFile);
@@ -243,12 +270,15 @@ internal static class TemplateInstaller
     private static async Task WriteRecord(string projectDirectory, Dictionary<string, string> record, CancellationToken ct)
     {
         var agents = await ReadAgentNames(projectDirectory, ct);
+        var code = await ReadCodeFolder(projectDirectory, ct);
         var root = new JsonObject
         {
             ["about"] = "What fdd installed, as a fingerprint per file, so `fdd skills --update` replaces only files nobody changed. Commit it with the skill files.",
             ["agents"] = new JsonArray(agents.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             ["files"] = new JsonObject(record.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
         };
+        if (code is not null)
+            root[CodeKey] = code;
         await File.WriteAllTextAsync(Path.Combine(projectDirectory, RecordFile),
             root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
     }

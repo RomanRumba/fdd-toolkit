@@ -98,6 +98,8 @@ public sealed class ProjectIsolationTests : IAsyncLifetime
         await Ok(_b, "add_attachment", new { workItemId = _feature, fileName = "screen.png", description = "A quagga screenshot." });
         _attachment = await _server.Db(db => db.Attachments.Where(a => a.WorkItemId == _feature).Select(a => a.Id).SingleAsync());
 
+        await Ok(_b, "record_code_sync", new { commit = new string('b', 40), branch = "quagga", summary = "The quagga start." });
+
         _featureSet = (await Ok(_b, "create_feature_set", new { name = "Selling quagga gifts", subjectArea = "Quagga sales" })).GetProperty("featureSetId").GetGuid();
         await Ok(_b, "plan_feature_set", new { featureSetId = _featureSet, chiefProgrammerId = bob, plannedFinish = "2027-01" });
         await Ok(_b, "place_features", new { featureSetId = _featureSet, workItemIds = new[] { _feature } });
@@ -214,6 +216,8 @@ public sealed class ProjectIsolationTests : IAsyncLifetime
         "difficulty" => "small",
         "filename" => "probe.png",
         "externalid" => "1",
+        "commit" or "previouscommit" => new string('a', 40),
+        "deliveredat" => "2026-01-05T10:00:00Z",
         _ => "probe",
     };
 
@@ -232,6 +236,7 @@ public sealed class ProjectIsolationTests : IAsyncLifetime
         Add("item", items.OrderBy(w => w.Id).Select(w => (object)$"{w.Id} v{w.Version} {w.Status} {w.Title} author={w.AuthorId} claim={w.ClaimedById} prio={w.Priority} set={w.FeatureSetId} {w.UpdatedAt:O}"));
         Add("feature set", (await db.FeatureSets.Where(s => s.ProjectId == _projectB).ToListAsync(Ct)).OrderBy(s => s.Id)
             .Select(s => (object)$"{s.Id} {s.Name} {s.SubjectArea} cp={s.ChiefProgrammerId} {s.PlannedFinish} {s.UpdatedAt:O}"));
+        Add("code sync", [await db.CodeSyncPoints.CountAsync(s => s.ProjectId == _projectB, Ct)]);
         Add("comments", [await db.WorkItemComments.CountAsync(c => itemIds.Contains(c.WorkItemId), Ct)]);
         Add("approvals", [await db.WorkItemApprovals.CountAsync(c => itemIds.Contains(c.WorkItemId), Ct)]);
         Add("documents", [await db.WorkItemDocuments.CountAsync(c => itemIds.Contains(c.WorkItemId), Ct)]);

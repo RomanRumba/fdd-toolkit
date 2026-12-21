@@ -15,7 +15,7 @@ internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user)
             .Select(w => new
             {
                 w.Id, w.Type, w.Title, w.Status, w.AuthorId, w.RelatedFeatureId, w.Priority, w.Severity,
-                w.TouchesCoreSystem, w.IsStale, w.FeatureFilePath, w.ClaimedById, w.ClaimExpiresAt, w.ApprovalRound,
+                w.TouchesCoreSystem, w.IsStale, w.FeatureFilePath, w.ClaimedById, w.ClaimExpiresAt, w.ApprovalRound, w.DeliveredIn,
             })
             .SingleOrDefaultAsync(ct);
 
@@ -55,6 +55,7 @@ internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user)
             Rejections: RejectionsIn(row.ApprovalRound),
             LatestVersion: versions.Count == 0 ? null : versions.Max(v => v.Version),
             ApprovedVersion: versions.Where(v => v.IsApprovedVersion).Select(v => (int?)v.Version).Max(),
-            PreviousRoundRejections: RejectionsIn(row.ApprovalRound - 1));
+            PreviousRoundRejections: RejectionsIn(row.ApprovalRound - 1),
+            DeliveredIn: row.DeliveredIn);
     }
 }

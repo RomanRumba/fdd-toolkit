@@ -24,6 +24,8 @@ internal static class JoinCommand
 
           --url <url>      The server, e.g. https://fdd.example.com
           --dir <path>     The project folder. Default: the current folder.
+          --code <path>    Keep FDD out of the codebase at <path>: FDD's files go to the project folder
+                           (--dir), which must be another folder. It is created when it does not exist.
           --agent <a,b>    The AI agents you use: claude, codex, gemini, copilot, cursor, opencode.
                            Each gets the skills and the fdd server in its own files. Default: claude.
           --force          Replace an existing fdd entry in .mcp.json.
@@ -36,8 +38,11 @@ internal static class JoinCommand
             return 1;
         if (ServerUrl(args["url"]) is not { } server)
             return await Fail(env, "Pass --url <server url>, e.g. https://fdd.example.com");
-        if (!Directory.Exists(directory))
+        var code = args["code"] is { } given ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(given, env.CurrentDirectory)) : null;
+        if (code is null && !Directory.Exists(directory))
             return await Fail(env, $"The folder {directory} does not exist.");
+        if (code is not null && CodeFolder.Problem(directory, code) is { } codeProblem)
+            return await Fail(env, codeProblem);
         var mcpJson = new McpJsonFile(directory);
         if (mcpJson.HasFddServer() && !args.Has("force"))
             return await Fail(env, $"{McpJsonFile.FileName} already registers an fdd server. Pass --force to replace it.");
@@ -51,12 +56,19 @@ internal static class JoinCommand
         if (me is null)
             return await Fail(env, problem!);
 
+        Directory.CreateDirectory(directory);
         mcpJson.WriteFddHttpServer(server + "/mcp", $"${{{TokenVariable}}}");
         var agents = await TemplateInstaller.AddAgents(directory, chosen ?? [AgentProfile.All[AgentProfile.Default]], ct);
         var templates = await TemplateInstaller.Install(directory, agents, ct);
         var configs = SkillsCommand.WriteAgentConfigs(directory, agents);
         var skillFolders = agents.Select(a => a.SkillsDirectory).Distinct().ToList();
         Directory.CreateDirectory(Path.Combine(directory, "docs", "features", "todo"));
+        if (code is not null)
+        {
+            var codeFiles = await CodeFolder.Connect(directory, code, agents, ct);
+            await CodeFolder.EnsureRepository(directory);
+            await env.Out.WriteLineAsync($"FDD works from {directory}. Nothing was written into the codebase, {code}. The agent finds it through {string.Join(", ", codeFiles)}.");
+        }
 
         var person = me.Value.GetProperty("person");
         var project = me.Value.GetProperty("project");
@@ -80,7 +92,7 @@ internal static class JoinCommand
         }
         await env.Out.WriteLineAsync(
             $"""
-            Restart your AI agent in this folder and approve the fdd server when asked.
+            Restart your AI agent in {(code is null ? "this folder" : directory)} and approve the fdd server when asked.
             {McpJsonFile.FileName} and the other agents' MCP files hold no secrets: commit them, and teammates join by setting their own {TokenVariable}.
             """);
         return 0;

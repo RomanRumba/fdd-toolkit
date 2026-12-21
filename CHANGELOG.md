@@ -10,6 +10,21 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+Last migration: `CodeSync`. A downgrade to 0.18.0 deletes the synced commits, and the pull request or commit of features built
+outside FDD. These features stay, as completed.
+
+### Added
+- **FDD in a folder of its own**: `fdd init --code <codebase>` and `fdd join --code <codebase>` put the skills, documents and
+  MCP config next to the codebase, and write nothing into it. `fdd adopt` moves them into the codebase later.
+  `fdd agent run` and `fdd agent loop` do not work from such a folder.
+- **`/sync-code`** brings the records up to date with code that changed without FDD: it reads the commits, pull requests,
+  linked work items and Markdown documents since the last synced commit, and records what you agree to. `/session-start` says
+  when there is something to sync.
+- MCP tools `get_code_sync`, `record_code_sync` and `record_delivered_feature`. A feature built outside FDD is completed with
+  the pull request or commit that delivered it (`deliveredIn` in `get_work_item`). It is not created again in a connected tracker.
+
 ## 0.18.0
 
 Last migration: `Visions`. A downgrade to 0.17.0 deletes the visions, their criteria, and the link from features to them.

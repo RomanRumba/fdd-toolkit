@@ -1,5 +1,6 @@
 using Fdd.Core.Domain;
 using Fdd.Core.Domain.Classes;
+using Fdd.Core.Domain.Code;
 using Fdd.Core.Domain.Integrations;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Projects;
@@ -27,6 +28,7 @@ public sealed class FddDbContext(DbContextOptions<FddDbContext> options, TimePro
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
     public DbSet<FeatureSet> FeatureSets => Set<FeatureSet>();
     public DbSet<Vision> Visions => Set<Vision>();
+    public DbSet<CodeSyncPoint> CodeSyncPoints => Set<CodeSyncPoint>();
     public DbSet<VisionCriterion> VisionCriteria => Set<VisionCriterion>();
     public DbSet<WorkItemClass> WorkItemClasses => Set<WorkItemClass>();
     public DbSet<WorkItemApproval> WorkItemApprovals => Set<WorkItemApproval>();

@@ -33,6 +33,18 @@ internal static class FddDbContextExtensions
         db.Visions.Include(v => v.Criteria).Where(v => v.ProjectId == projectId)
             .OrderByDescending(v => v.CreatedAt).ThenByDescending(v => v.Id).FirstOrDefaultAsync(ct);
 
+    /// <summary>What the owners proposed for a feature holds once it is completed. Returns how many entries became active.</summary>
+    public static async Task<int> ActivateEntriesAsync(this FddDbContext db, Guid workItemId, CancellationToken ct)
+    {
+        var decisions = await db.ClassDecisions.Where(d => d.WorkItemId == workItemId).ToListAsync(ct);
+        var notes = await db.ClassNotes.Where(n => n.WorkItemId == workItemId).ToListAsync(ct);
+        var activated = decisions.Count(d => d.Status == Domain.Classes.EntryStatus.Proposed)
+                        + notes.Count(n => n.Status == Domain.Classes.EntryStatus.Proposed);
+        decisions.ForEach(d => d.Activate());
+        notes.ForEach(n => n.Activate());
+        return activated;
+    }
+
     public static async Task<ProjectSettings> LoadSettingsAsync(this FddDbContext db, Guid projectId, CancellationToken ct)
     {
         var saved = await db.Settings.AsNoTracking()

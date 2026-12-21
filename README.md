@@ -166,8 +166,47 @@ model, the people, the rules and the connections.
 
 **5. Start your first feature** with `/new-feature <your idea>`. On a new project, start with the walking skeleton.
 
+**Not sure yet?** [Try FDD without changing your codebase](#try-fdd-without-changing-your-codebase).
+
 **To upgrade**, see [Upgrade and downgrade](#upgrade-and-downgrade). [CHANGELOG.md](CHANGELOG.md) lists what changed
 in each version.
+
+## Try FDD without changing your codebase
+
+FDD can work from a folder of its own next to the codebase. The skills, the documents, the feature files and the MCP
+config are in that folder, and your team sees nothing of them:
+
+```powershell
+fdd init --code C:\Repos\shop --dir C:\Repos\shop-fdd
+```
+
+Open `C:\Repos\shop-fdd` in your AI agent. `fdd init` wrote a block into `CLAUDE.md` there (`AGENTS.md` or `GEMINI.md` for other
+agents) that tells the agent where the code is and which file belongs in which folder. Claude Code also gets access to the
+code folder (`.claude/settings.local.json`). Other agents can ask you for access, or need their own option for a second
+folder. In a team that uses a server: `fdd join --url <server> --code <codebase> --dir <folder>`.
+
+- **`/build` and `/fix-bug` still change the code**, because that is their purpose. The commits carry the feature's ref
+  (`FDD-1a2b3c4d`). Tell the agent when you do not want refs in the codebase; it then records the commit ids instead.
+- **`fdd agent run` and `fdd agent loop` do not work from a separate folder.** Their git worktrees need the code and the
+  skills in one repository.
+- **To keep FDD**, run `fdd adopt` in the FDD folder. It copies the files into the codebase, never overwrites one, and the
+  records stay in the same database.
+- **To stop**, delete the FDD folder and its database (`fdd init` shows the path).
+
+### When the code changes without FDD: `/sync-code`
+
+Your teammates go on working in their own way. `/sync-code` compares the newest commit of the main branch with the last
+synced one, and reads the commits, the pull requests, the work items linked in them, and the changed Markdown documents. It
+shows you what it found and what it wants to record. After you agree, it records:
+
+- features built without FDD, as completed, with the pull request that delivered them and a write-up;
+- features that FDD had open and that the code now delivers;
+- changes to the domain model, decisions with their reasons, and changes to the setup documents.
+
+Then it saves the commit, so the next sync starts there. It only reads the codebase. It also works when FDD is in the codebase.
+Pull requests are read with the tool of your host (`gh` for GitHub, `az` for Azure DevOps), signed in as you. Without it, the
+sync uses what git has, and says what is missing. Recording is for senior developers and project owners, never for AI agents on
+their own, because a delivered feature has no approval, design or review in FDD.
 
 ## Upgrade and downgrade
 
@@ -229,6 +268,7 @@ ends with the next step. These are the commands that you start yourself:
 | Approver | approve or reject a feature | `/approve-feature <id>` |
 | Developer | take the next feature | `/pick-up-feature <id>`, then `/analyze`, `/design`, `/build` |
 | Developer | fix a bug | `/fix-bug <id>` |
+| Senior developer | record what changed in the code without FDD | `/sync-code` |
 | Project owner | let agents build towards a finished app | `/vision`, then `fdd agent loop` |
 | Project owner | put features in order and plan them | `/features-list`, then `/plan` |
 | Anyone | change a feature that is complete | `/reopen-feature <id>` |
@@ -330,7 +370,7 @@ review off) is left out, and the other weights are scaled to 100%. `/progress` s
 feature set, with its percentage and whether it is late. As in FDD, the report counts approved features; drafts and
 features waiting for approval are shown apart, as proposed.
 
-The setup and helper skills: `/setup-project`, `/model`, `/import-domain-model`, `/external-system` (Azure DevOps, GitHub Issues, Jira),
+The setup and helper skills: `/setup-project`, `/model`, `/import-domain-model`, `/sync-code`, `/external-system` (Azure DevOps, GitHub Issues, Jira),
 `/notifications` (Slack), `/attach-file`, `/export-feature`, plus `grill-me`, `owner-agent` and
 `definition-of-done`, which other skills follow.
 
@@ -485,7 +525,9 @@ Notes:
 | Command | What it does |
 |---|---|
 | `fdd init` | Set up the project in this folder (local mode). |
-| `fdd join --url <server>` | Connect the project in this folder to a team server. |
+| `fdd init --code <codebase>` | The same, with FDD's files in a folder of their own, so the codebase does not change. See [Try FDD without changing your codebase](#try-fdd-without-changing-your-codebase). |
+| `fdd join --url <server>` | Connect the project in this folder to a team server. Also takes `--code`. |
+| `fdd adopt` | Move FDD from its own folder into the codebase. |
 | `fdd skills [--update]` | Install the skill files and setup documents this project is missing. With `--update`, also bring them to this version: files nobody changed are replaced, changed ones are kept with the new version next to them as `.new`. |
 | `fdd update` | Bring this project to the installed toolkit version: the server copy that `.mcp.json` starts, the database and the skills. See [Upgrade and downgrade](#upgrade-and-downgrade). |
 | `fdd downgrade --to <version> [--yes]` | Bring the database back to an older toolkit version. Run it with the newer toolkit, before you install the older one. |

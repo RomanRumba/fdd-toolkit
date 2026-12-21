@@ -11,6 +11,10 @@ is recorded through the **fdd** MCP server; if a call is refused, tell the devel
 
 The feature: $ARGUMENTS
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder: write, test and commit the
+code in the code folder (`git -C <code folder>`); `docs/` and the feature file are here, and step 5 deletes and commits the
+feature file here. Write no FDD file into the code folder.
+
 ## 1. Pick it up
 
 If no id was given, call `session_start` and offer the items under *buildWork*. Call `claim_job` with the id and

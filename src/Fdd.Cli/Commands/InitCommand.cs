@@ -34,6 +34,9 @@ internal static class InitCommand
                                  Or a connection string without a password, with --db-provider.
           --db-provider <p>      sqlite (default), sqlserver or postgres.
           --dir <path>           The project folder. Default: the current folder.
+          --code <path>          Try FDD without changing the codebase: <path> is the codebase, and FDD's files
+                                 go to the project folder (--dir), which must be another folder. It is
+                                 created when it does not exist. fdd adopt moves FDD into the codebase later.
           --server <path>        The fdd-mcp executable. Default: the installed fdd-mcp tool on the PATH,
                                  else the one next to fdd.
           --agent <a,b,...>      The AI agents you use: claude, codex, gemini, copilot, cursor, opencode.
@@ -47,7 +50,9 @@ internal static class InitCommand
     public static async Task<int> Run(CliArgs args, CliEnvironment env, CancellationToken ct)
     {
         var directory = Path.GetFullPath(args["dir"] ?? env.CurrentDirectory);
-        var folderName = new DirectoryInfo(directory).Name;
+        var code = args["code"] is { } given ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(given, env.CurrentDirectory)) : null;
+        // The project is the codebase, also when FDD's files are in a folder of their own.
+        var folderName = new DirectoryInfo(code ?? directory).Name;
         var preset = (args["preset"] ?? Presets.Solo).Trim().ToLowerInvariant();
         var roles = args["roles"] is { } r
             ? r.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.ToLowerInvariant()).ToList()
@@ -69,8 +74,10 @@ internal static class InitCommand
         var problems = new List<string>();
         if (database is null)
             problems.Add(databaseProblem!);
-        if (!Directory.Exists(directory))
+        if (code is null && !Directory.Exists(directory))
             problems.Add($"The folder {directory} does not exist.");
+        if (code is not null && CodeFolder.Problem(directory, code) is { } codeProblem)
+            problems.Add(codeProblem);
         if (string.IsNullOrWhiteSpace(name))
             problems.Add("Your name is unknown. Pass --name, or set git config user.name.");
         if (string.IsNullOrWhiteSpace(email))
@@ -136,8 +143,20 @@ internal static class InitCommand
         }
 
         var configs = SkillsCommand.WriteAgentConfigs(directory, agents);
+        var codeFiles = code is null ? [] : await CodeFolder.Connect(directory, code, agents, ct);
+        var newRepository = code is not null && await CodeFolder.EnsureRepository(directory);
         var skillFolders = agents.Select(a => a.SkillsDirectory).Distinct().ToList();
 
+        if (code is not null)
+        {
+            await env.Out.WriteLineAsync(
+                $"""
+                FDD works from {directory}. Nothing was written into the codebase, {code}.
+                The agent finds the code through {string.Join(", ", codeFiles)}.{(newRepository ? " The FDD folder is a new git repository of its own." : "")}
+                Run /sync-code once after /setup-project, and again when the code changed without FDD.
+
+                """);
+        }
         await env.Out.WriteLineAsync(
             $"""
             FDD Toolkit is set up for {args["project-name"] ?? folderName}.
@@ -151,7 +170,7 @@ internal static class InitCommand
               Skills     {templates.Installed.Count(p => skillFolders.Any(f => p.StartsWith(f, StringComparison.Ordinal)))} installed in {string.Join(", ", skillFolders)}, {templates.Kept.Count} existing file(s) kept
               Docs       setup documents in docs\ to fill in (project-description.md first)
 
-            Restart your AI agent in this folder and approve the fdd server when asked.
+            Restart your AI agent in {(code is null ? "this folder" : directory)} and approve the fdd server when asked.
             Then run: /setup-project (the architecture and coding rules come before the first feature).
             The database is outside the repo; back it up if the history matters to you.
             {McpJsonFile.FileName} (and the other agents' MCP files) hold paths and ids for this machine, so commit them only for solo projects.

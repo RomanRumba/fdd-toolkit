@@ -12,6 +12,9 @@ The developer decides the approach; you check it, flesh it out and record it. Ev
 
 The feature: $ARGUMENTS
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder: read the code in the code
+folder; the feature file and `docs/` are here.
+
 ## 1. Pick it up
 
 If no id was given, call `session_start` and offer the features under *readyForDesign* (highest priority first; a priority is not needed) or, for a

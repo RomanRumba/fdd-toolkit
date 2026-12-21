@@ -18,6 +18,7 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.Property(w => w.Title).HasMaxLength(Lengths.Title).IsRequired();
         b.Property(w => w.Description).IsRequired();
         b.Property(w => w.FeatureFilePath).HasMaxLength(Lengths.Path);
+        b.Property(w => w.DeliveredIn).HasMaxLength(WorkItem.DeliveredInLength);
 
         b.HasOne<Project>().WithMany().HasForeignKey(w => w.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Person>().WithMany().HasForeignKey(w => w.AuthorId).OnDelete(DeleteBehavior.Restrict);

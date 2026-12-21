@@ -272,6 +272,50 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.ToTable("ClassRelationships", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SyncedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SyncedById");
+
+                    b.HasIndex("ProjectId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("CodeSyncPoints", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Integrations.Attachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1045,6 +1089,10 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("DeliveredIn")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -1618,6 +1666,21 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.HasOne("Fdd.Core.Domain.Classes.ClassProfile", null)
                         .WithMany()
                         .HasForeignKey("ToClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Code.CodeSyncPoint", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("SyncedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

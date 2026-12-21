@@ -163,6 +163,10 @@ internal sealed class McpJsonFile(string projectDirectory)
     /// <summary>The fdd entry's url (team mode), or null.</summary>
     public string? ReadFddUrl() => ReadServers()?[ServerKey]?["url"]?.GetValue<string>();
 
+    /// <summary>Registers the same fdd server in another folder's file.</summary>
+    public void CopyFddServerTo(McpJsonFile target) =>
+        target.WriteEntry(ReadServers()?[ServerKey]?.DeepClone() as JsonObject ?? throw new InvalidOperationException($"{Path} registers no fdd server."));
+
     private void WriteEntry(JsonObject entry)
     {
         var root = File.Exists(Path)

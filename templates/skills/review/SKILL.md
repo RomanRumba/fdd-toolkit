@@ -13,6 +13,9 @@ developer the reason. When the reason is about the input, correct the input and 
 
 The feature: $ARGUMENTS
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder: the commits, the code and the
+tests are in the code folder (`git -C <code folder>`); `docs/` and the feature file are here.
+
 ## 1. Pick it up
 
 If no id was given, call `session_start` and offer the items under *codeReviewsWaiting*. Call `get_build` and
@@ -30,7 +33,8 @@ look at `review`:
 
 From `get_build`, take the **ref** and the builder's summary (there is a summary only when the code was submitted
 for review). Find the commits by the ref in their messages, e.g.
-`git log --all --grep "FDD-1a2b3c4d"`, and read their combined diff. If commits seem missing (the summary mentions
+`git log --all --grep "FDD-1a2b3c4d"`, and read their combined diff. When
+the summary lists commit ids because the refs are left out of the code, use these ids. If commits seem missing (the summary mentions
 changes not in the diff), say so as a finding.
 
 ## 3. Read what it should match

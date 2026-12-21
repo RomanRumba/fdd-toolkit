@@ -324,6 +324,14 @@ internal static class AgentCommand
             return (null, 2);
         }
 
+        if (await TemplateInstaller.ReadCodeFolder(projectDirectory, ct) is { } code)
+        {
+            await env.Error.WriteLineAsync(
+                $"fdd agent {args.Action}: this folder holds only FDD's files; the code is in {code}. Agents work in a git worktree that needs both, " +
+                "so this does not work from a separate folder. Move FDD into the codebase first (fdd adopt), or do the work in your own session.");
+            return (null, 1);
+        }
+
         var (topCode, top) = await Git.Run(projectDirectory, "rev-parse", "--show-toplevel");
         if (topCode != 0)
         {

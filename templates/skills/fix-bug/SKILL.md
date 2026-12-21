@@ -11,6 +11,9 @@ You work a bug through **assess → fix → test → verdict** with a developer.
 
 The bug: $ARGUMENTS
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder: fix, test and commit in the
+code folder (`git -C <code folder>`); `docs/` is here.
+
 If no id was given, call `session_start` and offer the items under *bugWork*, critical first.
 
 ## 1. Assess

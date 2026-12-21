@@ -13,6 +13,9 @@ correct the input and call again.
 
 The feature: $ARGUMENTS
 
+When an instructions file (`CLAUDE.md`, `AGENTS.md`) says that FDD works from a separate folder: read the code in the code
+folder; the feature files, their git history and `docs/` are here.
+
 ## 1. Pick it up
 
 Call `get_work_item`. The status must be `Accepted` (or `Analyzed`, to analyze again).

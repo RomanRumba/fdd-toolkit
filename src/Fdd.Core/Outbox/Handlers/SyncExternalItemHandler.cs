@@ -58,6 +58,8 @@ internal sealed class SyncExternalItemHandler(
                 continue; // waiting for a person to decide
             if (link is null && !mapping.Covers(item.Status))
                 continue; // not far enough along to exist in the tracker
+            if (link is null && item.DeliveredIn is not null)
+                continue; // built outside the toolkit: its tracker item, if it has one, exists there already
             if (link?.LastSyncedAt >= message.CreatedAt)
                 continue; // a push after this event already carried its change
 

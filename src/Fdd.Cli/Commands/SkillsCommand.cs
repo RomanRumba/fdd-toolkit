@@ -44,6 +44,8 @@ internal static class SkillsCommand
         else
             await Print(await TemplateInstaller.Install(directory, agents, ct), env);
         await PrintConfigs(WriteAgentConfigs(directory, agents), env);
+        if (await CodeFolder.Refresh(directory, agents, ct) is { Count: > 0 } files)
+            await env.Out.WriteLineAsync($"The code is in {await TemplateInstaller.ReadCodeFolder(directory, ct)}: updated {string.Join(", ", files)}.");
         return 0;
     }
 

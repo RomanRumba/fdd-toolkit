@@ -92,6 +92,14 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     public Guid? CompletedById { get; private set; }
     public DateTime? CompletedAt { get; private set; }
 
+    public const int DeliveredInLength = 500;
+
+    /// <summary>
+    /// The pull request or commit that delivered the feature when it was built outside the toolkit (/sync-code); null
+    /// for a feature built here. Such a feature has no approval, design or code review on record.
+    /// </summary>
+    public string? DeliveredIn { get; private set; }
+
     /// <summary>The short reference commit messages carry, so code can be traced to the feature: FDD-1a2b3c4d.</summary>
     public string Ref => RefFor(Id);
 
@@ -994,6 +1002,73 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         FeatureFilePath = null;
         CompletedById = by;
         CompletedAt = now;
+        ClearClaim();
+        return Result.Ok();
+    }
+
+    /// <summary>A feature that the codebase has already and the toolkit did not know: recorded as completed.</summary>
+    /// <remarks>
+    /// No StatusChanged event: it is history, not news. A sync of many features must not send a message for each, and
+    /// must not create items in the tracker they came from.
+    /// </remarks>
+    public static Result<WorkItem> RecordDelivered(
+        Guid projectId, Guid by, string title, string description, Delivery delivery, Guid? featureSetId, DateTime now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        var item = new WorkItem
+        {
+            ProjectId = projectId,
+            Type = WorkItemType.Feature,
+            AuthorId = by,
+            Title = title.Trim(),
+            Description = description.Trim(),
+            Status = WorkItemStatus.Completed,
+        };
+        if (item.ApplyDelivery(by, delivery, featureSetId, now) is { IsSuccess: false } refused)
+            return refused.Error;
+        item._statusHistory.Add(new WorkItemStatusHistory(item.Id, from: null, item.Status, by));
+        return item;
+    }
+
+    /// <summary>
+    /// The code of a feature the toolkit knows was built outside it: completed from any status before its build starts
+    /// here. This steps over the approval, design and review, so it is not one of the normal moves in
+    /// <see cref="WorkItemTransitions"/>. Needs classes and the latest document loaded.
+    /// </summary>
+    public Result DeliverOutside(Guid by, Delivery delivery, Guid? featureSetId, DateTime now)
+    {
+        if (Type != WorkItemType.Feature)
+            return Error.Conflict("Only features are recorded as delivered. For a bug that is fixed, use /fix-bug.");
+        if (Status is WorkItemStatus.InBuild or WorkItemStatus.InReview)
+            return Error.Conflict($"\"{Title}\" is {Status}: its build runs here, so complete it with /build.");
+        if (WorkItemTransitions.IsTerminal(Type, Status))
+            return Error.Conflict($"\"{Title}\" is {Status} already.");
+        if (IsClaimedAt(now) && ClaimedById != by)
+            return Error.Conflict("Another developer has claimed this feature.");
+        if (ApplyDelivery(by, delivery, featureSetId ?? FeatureSetId, now) is { IsSuccess: false } refused)
+            return refused;
+
+        var from = Status;
+        Status = WorkItemStatus.Completed;
+        _statusHistory.Add(new WorkItemStatusHistory(Id, from, Status, by));
+        Raise(new StatusChanged(Id, ProjectId, from, Status, by));
+        return Result.Ok();
+    }
+
+    private Result ApplyDelivery(Guid by, Delivery delivery, Guid? featureSetId, DateTime now)
+    {
+        if (delivery.At > now)
+            return Error.Invalid("The delivery date is in the future. Give the date the pull request was merged, or of the commit.");
+        DeliveredIn = delivery.Source.Trim();
+        AddVersion(delivery.Content, by);
+        _documents.MaxBy(d => d.Version)!.MarkFinal();
+        OwnerClassId = delivery.OwnerClassId ?? OwnerClassId;
+        foreach (var id in delivery.ClassIds.Where(id => _classes.All(c => c.ClassProfileId != id)))
+            _classes.Add(new WorkItemClass(Id, id));
+        FeatureSetId = featureSetId;
+        FeatureFilePath = null;
+        CompletedById = by;
+        CompletedAt = delivery.At;
         ClearClaim();
         return Result.Ok();
     }
