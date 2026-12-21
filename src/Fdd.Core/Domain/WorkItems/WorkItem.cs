@@ -12,7 +12,7 @@ namespace Fdd.Core.Domain.WorkItems;
 /// Versioned: any change to the item or one of its parts (an approval, a task, a comment) bumps <see cref="Version"/>,
 /// so two people acting on the same item at once cannot both save from what they read; the second command runs again.
 /// </remarks>
-public sealed class WorkItem : AggregateRoot, IVersioned
+public sealed partial class WorkItem : AggregateRoot, IVersioned
 {
     private readonly List<WorkItemClass> _classes = [];
     private readonly List<WorkItemApproval> _approvals = [];
@@ -228,7 +228,8 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     /// Sends a draft feature for approval and names the required approvers (people or roles). Every named approver
     /// must approve, and nobody approves their own feature. When the project needs no approvals
     /// (<c>approvals.minimum</c> 0, as in solo) and nobody is named, the feature is accepted at once. So is a feature for
-    /// an approved vision (<paramref name="approvedByVision"/>), when the project lets agents approve features.
+    /// an approved vision (<paramref name="approvedByVision"/>), when the project lets agents approve features: when the
+    /// project wants approvals, the agent panel approves it for the stakeholders; else it is accepted at once.
     /// </summary>
     public Result Submit(Guid by, IReadOnlyList<ApproverRef> approvers, ProjectSettings settings, bool approvedByVision = false)
     {
@@ -251,9 +252,15 @@ public sealed class WorkItem : AggregateRoot, IVersioned
 
         foreach (var approver in approvers)
             _approvals.Add(new WorkItemApproval(Id, ApprovalStage.Feature, ApprovalRound, approver.PersonId, approver.RoleId));
+        // A feature for an approved vision, in a project that wants approvals: the agent panel approves it for the stakeholders.
+        if (approvedByVision && approvers.Count == 0 && settings.MinimumApprovals > 0)
+        {
+            var stakeholders = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.Stakeholder).Id;
+            _approvals.Add(new WorkItemApproval(Id, ApprovalStage.Feature, ApprovalRound, personId: null, roleId: stakeholders));
+        }
 
         Raise(new FeatureSubmitted(Id, ProjectId, ApprovalRound, approvers));
-        if (approvers.Count > 0)
+        if (CurrentFeatureApprovals().Any())
             return Result.Ok();
 
         // No approval needed: accepted as submitted, and that version is the approved one.
@@ -320,9 +327,11 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         WorkItemStatus.Fixing => FixJob,
         _ when Type != WorkItemType.Feature => null,
 
+        WorkItemStatus.Accepted or WorkItemStatus.Analyzed when ReanalysisRequested && !AnalysisAwaitingConfirmation => AnalyzeJob,
         WorkItemStatus.Accepted when !AnalysisAwaitingConfirmation => AnalyzeJob,
         WorkItemStatus.Analyzed when IsPlannable => DesignJob,
         WorkItemStatus.InDesign when DesignState(settings) == WorkItems.DesignState.Ready => BuildJob,
+        WorkItemStatus.InDesign when DesignState(settings) == WorkItems.DesignState.ChangesRequested => DesignJob,
         WorkItemStatus.InBuild => BuildJob,
         WorkItemStatus.InReview when CodeReviewState(settings) == WorkItems.CodeReviewState.Pending => ReviewJob,
         WorkItemStatus.InReview when CodeReviewState(settings) == WorkItems.CodeReviewState.Passed => CompleteJob,
@@ -339,9 +348,10 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     /// is never stuck; the claimant can renew theirs by claiming again. The builder may claim the review of their own
     /// code only when <paramref name="builderMayReview"/>: nobody else in the project can review it.
     /// </summary>
-    public Result Claim(Guid by, DateTime now, ProjectSettings settings, bool builderMayReview = false)
+    public Result Claim(Guid by, DateTime now, ProjectSettings settings, bool builderMayReview = false, string? job = null)
     {
-        if (QueuedJob(settings) is null)
+        job ??= QueuedJob(settings);
+        if (job is null)
             return Error.Conflict(IsWaitingForReporter
                 ? $"\"{Title}\" waits for the reporter's answer to: \"{ReporterQuestion}\". It comes back when they answer."
                 : Status == WorkItemStatus.Analyzed
@@ -350,7 +360,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         var duration = settings.ClaimDuration;
         if (IsClaimedAt(now) && ClaimedById != by)
             return Error.Conflict(Invariant($"Another developer claimed this until {ClaimExpiresAt:yyyy-MM-dd HH:mm} UTC."));
-        if (QueuedJob(settings) == ReviewJob && by == SubmittedForReviewById && !builderMayReview)
+        if (job == ReviewJob && by == SubmittedForReviewById && !builderMayReview)
             return Error.Denied(BuilderReviewDenied);
 
         // Claiming a reported bug, or one whose fix was not good enough, starts (again) its assessment.
@@ -362,7 +372,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         }
 
         // Claiming the build of a ready design starts the build: from here on, a change is a new feature.
-        if (Status == WorkItemStatus.InDesign)
+        if (job == BuildJob && Status == WorkItemStatus.InDesign)
         {
             var started = ChangeStatus(WorkItemStatus.InBuild, by);
             if (!started.IsSuccess)
@@ -544,7 +554,7 @@ public sealed class WorkItem : AggregateRoot, IVersioned
     /// a feature that touches the core system needs nothing more here.
     /// </summary>
     public bool IsPlannable =>
-        Type == WorkItemType.Feature && Status == WorkItemStatus.Analyzed && !AnalysisAwaitingConfirmation;
+        Type == WorkItemType.Feature && Status == WorkItemStatus.Analyzed && !AnalysisAwaitingConfirmation && !ReanalysisRequested;
 
     /// <summary>
     /// Puts a feature in a feature set, or takes it out with null. Bugs are not grouped, and finished or dropped
@@ -1161,6 +1171,8 @@ public sealed class WorkItem : AggregateRoot, IVersioned
         }
 
         IsStale = false;
+        ReanalysisRequested = false;
+        ForgetPanelSubject(ReviewGate.Analysis);
         ClearClaim();
 
         // An unsure core estimate is decided by a developer as part of the confirmation, even when the project does

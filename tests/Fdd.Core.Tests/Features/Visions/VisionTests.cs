@@ -1,3 +1,4 @@
+using Fdd.Core.Tests.Features.Panel;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Visions;
@@ -106,6 +107,8 @@ public sealed class VisionTests : IAsyncLifetime
         await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
         _host.ActAs(_agent);
         Assert.True((await _host.Send(new SubmitFeatureCommand(id, []))).IsSuccess);
+        Assert.Equal(WorkItemStatus.WaitingForApproval, Assert.Single((await View()).Features).Status); // a panel of agents decides
+        Assert.Equal(PanelStep.Passed, (await _host.RunPanel(_agent, id)).Step);
         Assert.Equal(WorkItemStatus.Accepted, Assert.Single((await View()).Features).Status);
     }
 
@@ -147,6 +150,9 @@ public sealed class VisionTests : IAsyncLifetime
         await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCompleteFeature, "true"));
         Assert.Empty((await View()).Blockers);
         await _host.Send(new ApplyPresetCommand(Presets.SmallTeam));
+        Assert.Contains((await View()).Pauses, p => p.Contains("agent panel sends a feature to a human"));
+        Assert.DoesNotContain((await View()).Pauses, p => p.Contains("reviews each design")); // a panel of agents does
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsDesignReview, "false"));
         Assert.Contains((await View()).Pauses, p => p.Contains("reviews each design"));
     }
 

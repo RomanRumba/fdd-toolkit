@@ -10,4 +10,5 @@ namespace Fdd.Core.Features.Analysis.Commands.ConfirmAnalysis;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsConfirmAnalysis)]
+[DecidesGate]
 public sealed record ConfirmAnalysisCommand(Guid WorkItemId, bool? TouchesCoreSystem) : ICommand<Result>;

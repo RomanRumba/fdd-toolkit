@@ -12,8 +12,12 @@ Each release states its last migration and whether `fdd downgrade` to the releas
 
 ## Unreleased
 
-Last migration: `CodeSync`. A downgrade to 0.18.0 deletes the synced commits, and the pull request or commit of features built
-outside FDD. These features stay, as completed.
+Last migration: `PanelReview`. A downgrade to 0.18.0 deletes the synced commits, the pull request or commit of features built
+outside FDD (these features stay, as completed), the agent panels' verdicts and their state, and which job each hand-off
+was for (the hand-offs stay as comments).
+
+New rules for agents. An agent can no longer decide a review gate alone, and it must record a hand-off before it ends a
+stage. Runners and agent skills from 0.18.0 stop at these steps: run `fdd skills` in each project after the upgrade.
 
 ### Added
 - **FDD in a folder of its own**: `fdd init --code <codebase>` and `fdd join --code <codebase>` put the skills, documents and
@@ -24,6 +28,24 @@ outside FDD. These features stay, as completed.
   when there is something to sync.
 - MCP tools `get_code_sync`, `record_code_sync` and `record_delivered_feature`. A feature built outside FDD is completed with
   the pull request or commit that delivered it (`deliveredIn` in `get_work_item`). It is not created again in a connected tracker.
+- **Hand-offs between stages**: each stage is done by a fresh agent, which knows only the records. Before an agent ends a
+  stage (`save_analysis`, `save_design`, `submit_for_review`, `assess_bug`, `finish_fix`, `update_feature`), it records what
+  the next stage must know with `record_handoff`; the server refuses the step without one. `claim_job` gives the hand-offs
+  of the earlier stages.
+- **The agent panel**: agents decide a review gate (feature approval, analysis confirmation, design review, code review)
+  only as a panel of three fresh agents: security, hosting and coding (`/panel-review`, `record_panel_verdict`). When all
+  three are clear, the work goes on. Problems send it back to an agent, and a new panel checks it again. A change to the
+  hosting infrastructure, a new security risk, a change to the coding structure, or `agents.max-review-rounds` rounds in a
+  row with problems send it to a human: `session_start` shows it to senior developers and project owners
+  (`humanReviewNeeded`), and the notification event `human-review-needed` tells them.
+- The queue job `revise`: an agent rewrites a feature it wrote when its approval was rejected (`agents.clarify-feature`).
+  A design with changes requested is a `design` job again.
+
+### Changed
+- `record_decision`, `confirm_analysis`, `review_design` and `record_review_verdict` are refused for agents: the panel
+  decides. Humans decide gates as before, and a human still reviews code alone.
+- A feature for an approved vision, in a project that wants approvals, is approved by the agent panel for the
+  stakeholders. Before, it was accepted at once.
 
 ## 0.18.0
 

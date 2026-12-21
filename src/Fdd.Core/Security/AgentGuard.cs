@@ -24,8 +24,51 @@ internal sealed class AgentGuard(FddDbContext db, ICurrentUser user)
         Domain.WorkItems.WorkItem.ReviewJob => SettingKeys.AgentsCodeReview,
         Domain.WorkItems.WorkItem.CompleteJob => SettingKeys.AgentsCompleteFeature,
         Domain.WorkItems.WorkItem.AssessJob or Domain.WorkItems.WorkItem.FixJob => SettingKeys.AgentsBugs,
+        Domain.WorkItems.WorkItem.ReviseJob => SettingKeys.AgentsClarifyFeature,
         _ => null,
     };
+
+    /// <summary>The agent setting that lets a panel of agents decide a review gate.</summary>
+    public static string StepForGate(Domain.WorkItems.ReviewGate gate) => gate switch
+    {
+        Domain.WorkItems.ReviewGate.Feature => SettingKeys.AgentsApproveFeature,
+        Domain.WorkItems.ReviewGate.Analysis => SettingKeys.AgentsConfirmAnalysis,
+        Domain.WorkItems.ReviewGate.Design => SettingKeys.AgentsDesignReview,
+        _ => SettingKeys.AgentsCodeReview,
+    };
+
+    /// <summary>The agent setting for a job on an item: for a panel job, the setting of the gate it decides. Needs approvals loaded.</summary>
+    public static string? StepFor(Domain.WorkItems.WorkItem item, string job, ProjectSettings settings, IReadOnlySet<Guid> agentIds) =>
+        Domain.WorkItems.WorkItem.IsPanelJob(job)
+            ? item.PendingGate(settings, agentIds) is { } gate ? StepForGate(gate) : null
+            : StepForJob(job);
+
+    public const string GateRefusal =
+        "An agent does not decide a review gate alone. Three fresh agents (security, hosting, coding) decide it as a panel: next_job gives the panel jobs, and each expert records record_panel_verdict.";
+
+    /// <summary>The agents in the project's records (agents are people of kind agent).</summary>
+    public async Task<IReadOnlySet<Guid>> AgentIdsAsync(CancellationToken ct) =>
+        (await db.People.AsNoTracking().Where(p => p.Kind == PersonKind.Agent).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>
+    /// Null when the agent recorded a hand-off on the item since it claimed the job (or, with no claim of its own, since
+    /// the item last changed status); else why the stage cannot end yet.
+    /// </summary>
+    public async Task<Error?> HandoffMissingAsync(Guid workItemId, CancellationToken ct)
+    {
+        var item = await db.WorkItems.AsNoTracking().Where(w => w.Id == workItemId && w.ProjectId == user.ProjectId)
+            .Select(w => new { w.ClaimedById, w.ClaimedAt }).SingleOrDefaultAsync(ct);
+        if (item is null)
+            return null; // the handler says it is not found
+        var since = item.ClaimedById == user.PersonId && item.ClaimedAt is { } claimed
+            ? claimed
+            : await db.WorkItemStatusHistory.AsNoTracking().Where(h => h.WorkItemId == workItemId)
+                .MaxAsync(h => (DateTime?)h.CreatedAt, ct) ?? DateTime.MinValue;
+        var recorded = await db.WorkItemComments.AsNoTracking().AnyAsync(c => c.WorkItemId == workItemId
+            && c.Source == Domain.WorkItems.CommentSource.Handoff && c.AuthorId == user.PersonId && c.CreatedAt >= since, ct);
+        return recorded ? null : Error.Invalid(
+            "Record a hand-off first (record_handoff): the next stage starts with a fresh agent that knows only what you write. Then do this again.");
+    }
 
     public static string EscalatedMessage(int rejectedReviews) =>
         $"Agents failed the code review of this feature {rejectedReviews} times ({SettingKeys.AgentsMaxReviewRounds}). A human builds it now.";

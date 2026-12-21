@@ -12,6 +12,7 @@ namespace Fdd.Core.Features.Bugs.Commands.AssessBug;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsBugs)]
+[EndsStage]
 public sealed record AssessBugCommand(
     Guid WorkItemId,
     string Cause,

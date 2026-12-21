@@ -9,4 +9,5 @@ namespace Fdd.Core.Features.Approvals.Commands.RecordDecision;
 /// When the approval rules are met, the feature is accepted in the same step.
 /// </summary>
 [AgentStep(SettingKeys.AgentsApproveFeature)]
+[DecidesGate]
 public sealed record RecordDecisionCommand(Guid WorkItemId, ApprovalDecision Decision, string? Reason) : ICommand<Result>;

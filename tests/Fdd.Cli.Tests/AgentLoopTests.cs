@@ -10,13 +10,15 @@ using Fdd.Core.Features.Build.Queries.GetBuild;
 using Fdd.Core.Features.Classes.Commands.CreateClass;
 using Fdd.Core.Features.Design.Commands.SaveDesign;
 using Fdd.Core.Features.Review.Commands.ConfirmCompletion;
-using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
+using Fdd.Core.Features.Panel.Commands.RecordPanelVerdict;
 using Fdd.Core.Features.Settings.Commands.ChangeSetting;
 using Fdd.Core.Features.Visions.Commands.ApproveVision;
 using Fdd.Core.Features.Visions.Commands.RecordVisionCheck;
 using Fdd.Core.Features.Visions.Commands.SaveVision;
 using Fdd.Core.Features.Visions.Queries.GetVision;
+using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.CreateFeature;
+using Fdd.Core.Features.WorkItems.Commands.RecordHandoff;
 using Fdd.Core.Features.WorkItems.Commands.SaveDraft;
 using Fdd.Core.Features.WorkItems.Commands.SubmitFeature;
 using Fdd.Core.Features.WorkItems.Queries.ListComments;
@@ -147,11 +149,12 @@ public sealed class AgentLoopTests : IAsyncLifetime
         var exit = await _bed.Run("agent", "loop", "--verify", "check all");
 
         Assert.True(exit == 0, _bed.Out.ToString() + _bed.Error);
-        // One feature is finished before the next one starts to build, and a review follows its build.
+        // One feature is finished before the next one starts to build, and a panel of three fresh agents reviews each build.
+        string[] Panel(string title) => [$"{title} panel-security", $"{title} panel-hosting", $"{title} panel-coding"];
         Assert.Equal(
         [
-            "round", "Total analyze", "Total design", "Total build", "Total review", "verify", "Total build", "Total review", "verify", "Total complete",
-            "Receipt analyze", "Receipt design", "Receipt build", "Receipt review", "Receipt build", "Receipt review", "verify", "Receipt complete", "round",
+            "round", "Total analyze", "Total design", "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
+            "Receipt analyze", "Receipt design", "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
         ], _jobs);
         var vision = await Vision();
         Assert.Equal(VisionStatus.Achieved, vision.Status);
@@ -225,20 +228,30 @@ public sealed class AgentLoopTests : IAsyncLifetime
 
     // ---- The stand-in agent ----
 
-    /// <summary>Does the job that waits on the feature, as the agent, in the record only. Returns the job.</summary>
+    private const string Handoff = "Done as the job asks. The next stage checks the result and goes on from here.";
+
+    /// <summary>
+    /// Does the job that the runner claimed on the feature, as the agent, in the record only, with a hand-off before each
+    /// stage ends. Returns the job.
+    /// </summary>
     private async Task<string> DoRecordedJob(Guid agent, VisionFeature feature)
     {
         var id = feature.Id;
-        switch (feature.Status)
+        var claimed = await Send(agent, new ClaimJobCommand(id)); // renews the runner's claim, as /agent-work does
+        Ok(claimed);
+        var job = claimed.Value.Job;
+        if (job is "analyze" or "design" or "build")
+            Ok(await Send(agent, new RecordHandoffCommand(id, job, Handoff)));
+        switch (job)
         {
-            case WorkItemStatus.Accepted:
+            case "analyze":
                 Ok(await Send(agent, new SaveAnalysisCommand(id, [new RequirementInput(RequirementKind.Functional, "X.")], _class, [_class], [], [],
                     Difficulty.Low, 0.1, "Reasons.")));
-                return "analyze";
-            case WorkItemStatus.Analyzed:
+                return job;
+            case "design":
                 Ok(await Send(agent, new SaveDesignCommand(id, "Approach.", ["Write it"], null)));
-                return "design";
-            case WorkItemStatus.InBuild:
+                return job;
+            case "build":
                 await using (var services = CliServices.For(_database, _projectId, agent))
                 await using (var scope = services.CreateAsyncScope())
                 {
@@ -247,13 +260,15 @@ public sealed class AgentLoopTests : IAsyncLifetime
                         Ok(await Send(agent, new UpdateTaskCommand(id, task.Id, WorkItemTaskStatus.Done)));
                 }
                 Ok(await Send(agent, new SubmitForReviewCommand(id, "Done.")));
-                return "build";
-            case WorkItemStatus.InReview when _jobs[^1] is var last && !last.EndsWith("review", StringComparison.Ordinal) && last != "verify":
-                Ok(await Send(agent, new RecordReviewVerdictCommand(id, true, null))); // refused for the agent that built it
-                return "review";
-            default:
+                return job;
+            case "complete":
                 Ok(await Send(agent, new ConfirmCompletionCommand(id, "# Final")));
-                return "complete";
+                return job;
+            default:
+                var expert = WorkItem.ExpertOfJob(job);
+                Assert.True(expert is not null, $"Not a job of the stand-in: {job}");
+                Ok(await Send(agent, new RecordPanelVerdictCommand(id, expert.Value, PanelOutcome.Clear, "Checked the change: nothing to fix.")));
+                return job;
         }
     }
 

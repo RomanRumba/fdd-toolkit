@@ -37,6 +37,7 @@ internal sealed class GetAgentActivityHandler(FddDbContext db, ICurrentUser user
 
         var claimed = await items
             .Where(w => w.ClaimedById != null && agentIds.Contains(w.ClaimedById.Value) && w.ClaimExpiresAt > now)
+            .Include(w => w.Approvals) // the job depends on them
             .OrderBy(w => w.ClaimedAt)
             .ToListAsync(ct);
 
@@ -69,6 +70,7 @@ internal sealed class GetAgentActivityHandler(FddDbContext db, ICurrentUser user
             .Select(w => new WaitingItem(w.Id, w.Title, $"agents failed its code review {w.RejectedCodeReviews} times: a human builds it now"))
             .Take(MaxPerList).ToList();
 
+        var agentSet = agentIds.ToHashSet();
         var reports = agents
             .GroupBy(a => (a.Id, a.Name))
             .OrderBy(g => g.Key.Name)
@@ -77,7 +79,7 @@ internal sealed class GetAgentActivityHandler(FddDbContext db, ICurrentUser user
                 g.Key.Name,
                 g.Select(a => a.Role).Order().ToList(),
                 claimed.Where(w => w.ClaimedById == g.Key.Id)
-                    .Select(w => new AgentClaim(w.Id, w.Ref, w.Title, w.QueuedJob(settings), w.Status.ToString(), w.ClaimExpiresAt!.Value))
+                    .Select(w => new AgentClaim(w.Id, w.Ref, w.Title, w.AgentJob(settings, agentSet), w.Status.ToString(), w.ClaimExpiresAt!.Value))
                     .ToList(),
                 steps.Where(s => s.ChangedById == g.Key.Id)
                     .Take(MaxRecent)

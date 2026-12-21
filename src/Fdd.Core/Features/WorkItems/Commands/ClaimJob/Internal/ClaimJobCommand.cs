@@ -1,4 +1,5 @@
 using Fdd.Core.Abstractions;
+using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Domain.People;
 
 namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
@@ -21,4 +22,9 @@ public sealed record ClaimedJob(
     string? FeatureFilePath,
     bool FileAlreadyRecorded,
     int? DocumentVersion,
-    string? DocumentContent);
+    string? DocumentContent,
+    ReviewGate? Gate = null,
+    IReadOnlyList<Handoff>? Handoffs = null);
+
+/// <summary>What an earlier stage left for the next one (record_handoff).</summary>
+public sealed record Handoff(string Job, string? By, DateTime At, string Text);

@@ -13,6 +13,7 @@ namespace Fdd.Core.Features.Analysis.Commands.SaveAnalysis;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsAnalyze)]
+[EndsStage]
 public sealed record SaveAnalysisCommand(
     Guid WorkItemId,
     IReadOnlyList<RequirementInput> Requirements,

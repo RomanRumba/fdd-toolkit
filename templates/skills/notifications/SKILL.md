@@ -45,9 +45,10 @@ Edit the wording, or remove a row to stop that message.
 | bug-question-answered | the developer who asked | {by} answered your question about "{title}": {answer} |
 | agent-work-ready | the human developers | An agent built "{title}" and its code review passed. Check it, then confirm completion. (Not sent when `agents.complete-feature` is on.) |
 | agent-escalated | the human developers | Agents failed the code review of "{title}" too often. A human builds it now. |
+| human-review-needed | the human senior developers and project owners | The agent panel asks you to decide the {gate} of "{title}": {reason} |
 
 Placeholders: `{title}`, `{id}`, `{author}`, `{by}`, `{decision}`, `{reason}`, `{status}`, `{likelihood}`,
-`{reasons}`, `{severity}`, `{question}`, `{answer}`. Nobody is told about their own action.
+`{reasons}`, `{severity}`, `{question}`, `{answer}`, `{gate}`. Nobody is told about their own action.
 
 Call `set_notification_rules` with the channel's connection id and the rows as JSON:
 

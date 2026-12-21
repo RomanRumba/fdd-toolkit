@@ -11,4 +11,5 @@ namespace Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsCodeReview)]
+[DecidesGate]
 public sealed record RecordReviewVerdictCommand(Guid WorkItemId, bool Passed, string? Reason) : ICommand<Result>;

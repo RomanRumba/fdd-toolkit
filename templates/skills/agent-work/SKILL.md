@@ -19,10 +19,13 @@ The work item: $ARGUMENTS
    Otherwise call `next_job`.
    - When the result has `job: null`, nothing waits for you. Say so in one line and stop.
    - When the call is refused, report the reason in one line and stop. Do not try again.
-3. Follow the skill for the job, with the work item id as its argument, under the rules below:
-   `analyze` → **analyze**, `design` → **design**, `build` → **build**, `review` → **review**,
-   `assess` or `fix` → **fix-bug**, `complete` → **build**, only its section "Complete". (`next_job` names it in
-   `skill`.)
+3. Read the `handoffs` in the claim first: they are what the earlier stages left for you. You did not see that
+   work, and you know only what the records and the hand-offs say.
+4. Follow the skill for the job, with the work item id as its argument, under the rules below:
+   `analyze` → **analyze**, `design` → **design**, `build` → **build**, `assess` or `fix` → **fix-bug**,
+   `complete` → **build**, only its section "Complete", `revise` → **update-feature**, only its section "Revise
+   after a rejection", `panel-security`, `panel-hosting` or `panel-coding` → **panel-review**, with the job too.
+   (`next_job` names it in `skill`.)
 
 ## 2. Rules while you work alone
 
@@ -41,10 +44,20 @@ The work item: $ARGUMENTS
   completion, except when the project has no code review: then try `complete_feature` after the tests pass.
 - **New features.** Add a feature only when your task says to (the setting `agents.add-feature` must be on), never as
   a side effect of another job. Write only what the task states. Put what you do not know under *Open questions*.
-- **Reviews are fresh.** You review only work you did not do in this conversation. When the job is a review, you
-  did not see the build, so do the review here.
+- **One stage, then a hand-off.** Each stage is done by a fresh agent, so the next stage knows nothing of your work
+  but the records. Before you end a stage (`save_analysis`, `save_design`, `submit_for_review`, `assess_bug`,
+  `finish_fix`, `update_feature`), call `record_handoff` with the job and: what you did and why; the decisions and
+  the options you did not take; where the work is (branch, commits, files); what is open or a risk; and what the
+  next stage must do or check. The server refuses to end the stage without it. When you stop under a rule here
+  without ending the stage, also record a hand-off, so the next agent goes on from where you stopped.
+- **No agent decides a gate alone.** An approval, an analysis confirmation, a design review and a code review are
+  decided by a panel of three fresh agents: security, hosting and coding. The queue gives you one of them as a panel
+  job. Never call `record_decision`, `confirm_analysis`, `review_design` or `record_review_verdict`: they are refused
+  for agents. When the panel sends work to a human, the queue gives no job for it; leave it.
+- **Problems from a panel.** When the job is `design`, `build`, `analyze` or `revise` again, read the panel's
+  comments ("Agent panel, round N") and fix each problem they name. Say in your hand-off how you fixed each one.
 - **Before `submit_for_review`:** build the code and run the tests. Submit only when they pass, and give the result
-  in the summary. When they fail and you cannot fix them, comment why, `release_job`, and stop.
+  in the summary and in the hand-off. When they fail and you cannot fix them, comment why, `release_job`, and stop.
 - **Work on a branch.** Commit to the branch you were started on, with the feature's ref in each message. Never push
   to the main branch, and never merge, with one exception: when a comment from `fdd agent loop` tells you to merge
   the vision's branch (`fdd/vis-...`) into your branch, do that. Do not commit the skills folders (`.claude/`, `.agents/`) or
@@ -57,4 +70,4 @@ The work item: $ARGUMENTS
 
 When the job is done, or when you stopped under a rule above, end with at most five lines: the work item, the job,
 what you did, what waits now and for whom. Then stop. Do not take a second job: the runner starts a new session for
-the next one, so each job starts with a clean context.
+the next one, so each stage starts with a clean context, and the hand-off is all it gets from you.

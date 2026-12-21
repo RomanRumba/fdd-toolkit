@@ -45,17 +45,23 @@ public static class NotificationEvents
     public const string AgentWorkReady = "agent-work-ready";
     /// <summary>To the human developers: agents failed the build's code review too often, so a human takes it over.</summary>
     public const string AgentEscalated = "agent-escalated";
+    /// <summary>
+    /// To the human senior developers and project owners: the agent panel sent work at a review gate to a human, because
+    /// it changes the hosting infrastructure, adds a security risk or changes the coding structure, or because agents
+    /// failed the panel too often.
+    /// </summary>
+    public const string HumanReviewNeeded = "human-review-needed";
 
     public static readonly IReadOnlyList<string> All =
     [
         FeatureSubmitted, DecisionRecorded, FeatureAccepted, FeatureRejected, ClarificationRequested, FeatureAnalyzed,
         CoreFeatureFlagged, DesignReviewRequested, DesignReviewed, CodeReviewRequested, CodeReviewed, FeatureCompleted,
-        BugReported, BugReadyToTest, BugQuestionAsked, BugQuestionAnswered, AgentWorkReady, AgentEscalated,
+        BugReported, BugReadyToTest, BugQuestionAsked, BugQuestionAnswered, AgentWorkReady, AgentEscalated, HumanReviewNeeded,
     ];
 
     /// <summary>Placeholders a template may use.</summary>
     public static readonly IReadOnlyList<string> Placeholders =
-        ["title", "id", "author", "by", "decision", "reason", "status", "likelihood", "reasons", "severity", "question", "answer"];
+        ["title", "id", "author", "by", "decision", "reason", "status", "likelihood", "reasons", "severity", "question", "answer", "gate"];
 }
 
 /// <summary>Message templates per event, e.g. "New feature waiting for your approval: {title}". An event left out sends nothing.</summary>

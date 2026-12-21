@@ -1,3 +1,4 @@
+using Fdd.Core.Tests.Features.Panel;
 using Fdd.Core.Features.Analysis.Commands.DismissFinding;
 using Fdd.Core.Features.Analysis.Commands.RecordFindings;
 using Fdd.Core.Persistence;
@@ -245,6 +246,7 @@ public sealed class BuildTests : IAsyncLifetime
         _host.ActAs(agent);
         Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
         await FinishTasks(id);
+        await _host.Handoff(id, "build");
         Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
         _host.ActAs(_dev2);
         Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
@@ -289,6 +291,7 @@ public sealed class BuildTests : IAsyncLifetime
             _host.ActAs(builder);
             Assert.True((await _host.Send(new ClaimJobCommand(id))).IsSuccess);
             await FinishTasks(id);
+            await _host.Handoff(id, "build");
             Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
             _host.ActAs(_dev2);
             Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
@@ -353,6 +356,7 @@ public sealed class BuildTests : IAsyncLifetime
         _host.ActAs(agent);
         await _host.Send(new ClaimJobCommand(id));
         await FinishTasks(id);
+        await _host.Handoff(id, "build");
         await _host.Send(new SubmitForReviewCommand(id, "Tests pass."));
         _host.ActAs(_dev2);
         Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, false, "Rounding is wrong."))).IsSuccess);

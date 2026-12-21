@@ -13,6 +13,7 @@ namespace Fdd.Core.Features.Design.Commands.SaveDesign;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsDesign)]
+[EndsStage]
 public sealed record SaveDesignCommand(
     Guid WorkItemId,
     string Approach,

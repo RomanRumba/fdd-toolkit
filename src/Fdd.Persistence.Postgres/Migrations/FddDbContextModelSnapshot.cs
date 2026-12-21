@@ -1030,6 +1030,56 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.ToTable("FeatureSets", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.WorkItems.PanelVerdict", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Expert")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Gate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WorkItemId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewerId");
+
+                    b.HasIndex("WorkItemId", "Round", "Expert")
+                        .IsUnique();
+
+                    b.ToTable("PanelVerdicts", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.WorkItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1123,11 +1173,41 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Property<Guid?>("OwnerClassId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PanelDone")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("PanelEscalated")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("PanelFailedRounds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PanelGate")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("PanelRound")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PanelSubject")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("PanelWorst")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<int?>("Priority")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ReanalysisRequested")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("RejectionReason")
                         .HasColumnType("text");
@@ -1326,6 +1406,10 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Stage")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1886,6 +1970,21 @@ namespace Fdd.Persistence.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.WorkItems.PanelVerdict", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.WorkItems.WorkItem", null)
+                        .WithMany("PanelVerdicts")
+                        .HasForeignKey("WorkItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.WorkItem", b =>
                 {
                     b.HasOne("Fdd.Core.Domain.People.Person", null)
@@ -2057,6 +2156,8 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Navigation("Dependencies");
 
                     b.Navigation("Documents");
+
+                    b.Navigation("PanelVerdicts");
 
                     b.Navigation("Requirements");
 

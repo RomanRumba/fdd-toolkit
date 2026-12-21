@@ -1,3 +1,5 @@
+using Fdd.Core.Features.WorkItems.Commands.UpdateFeature;
+using Fdd.Core.Tests.Features.Panel;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
@@ -50,7 +52,7 @@ public sealed class AgentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_agent_adds_a_feature_when_the_project_allows_it_but_never_approves_its_own()
+    public async Task An_agent_adds_a_feature_when_the_project_allows_it_and_only_a_panel_of_agents_approves_one()
     {
         await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsAddFeature, "true"));
         await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
@@ -61,7 +63,7 @@ public sealed class AgentTests : IAsyncLifetime
         Assert.True((await _host.Send(new SubmitFeatureCommand(id, []))).IsSuccess);
         Assert.Equal("analyze", (await _host.Send(new ClaimJobCommand(id))).Value.Job); // solo: accepted at once
 
-        // With approvals on, it needs someone else.
+        // With an approver named, no agent decides alone, not even another one: a panel of three agents does.
         var second = (await _host.Send(new CreateFeatureCommand("Print a receipt", ""))).Value;
         await _host.Send(new SaveDraftCommand(second, "# Print a receipt"));
         var owners = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.ProjectOwner).Id;
@@ -70,7 +72,9 @@ public sealed class AgentTests : IAsyncLifetime
 
         var other = await _host.AddAgent("Approver Agent", BuiltInRoles.ProjectOwner);
         _host.ActAs(other);
-        Assert.True((await _host.Send(new RecordDecisionCommand(second, ApprovalDecision.Approved, null))).IsSuccess);
+        Assert.Contains("panel", (await _host.Send(new RecordDecisionCommand(second, ApprovalDecision.Approved, null))).Error!.Message);
+        Assert.Equal(PanelStep.Passed, (await _host.RunPanel(_agent, second)).Step);
+        Assert.Equal("analyze", (await _host.Send(new ClaimJobCommand(second))).Value.Job);
     }
 
     [Fact]
@@ -86,14 +90,14 @@ public sealed class AgentTests : IAsyncLifetime
     public async Task A_step_that_is_off_for_agents_is_refused_with_its_setting_and_turning_it_on_allows_it()
     {
         _host.ActAs(_agent);
-        var refused = await _host.Send(new RecordDecisionCommand(Guid.NewGuid(), ApprovalDecision.Approved, null));
-        Assert.Equal(ErrorKind.Denied, refused.Error?.Kind); // agents.approve-feature is off by default
-        Assert.Contains(SettingKeys.AgentsApproveFeature, refused.Error!.Message);
+        var refused = await _host.Send(new UpdateFeatureCommand(Guid.NewGuid(), "# Changed"));
+        Assert.Equal(ErrorKind.Denied, refused.Error?.Kind); // agents.clarify-feature is off by default
+        Assert.Contains(SettingKeys.AgentsClarifyFeature, refused.Error!.Message);
 
         _host.ActAs(_owner);
-        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsClarifyFeature, "true"));
         _host.ActAs(_agent);
-        Assert.Equal(ErrorKind.NotFound, (await _host.Send(new RecordDecisionCommand(Guid.NewGuid(), ApprovalDecision.Approved, null))).Error?.Kind);
+        Assert.Equal(ErrorKind.NotFound, (await _host.Send(new UpdateFeatureCommand(Guid.NewGuid(), "# Changed"))).Error?.Kind);
     }
 
     [Fact]

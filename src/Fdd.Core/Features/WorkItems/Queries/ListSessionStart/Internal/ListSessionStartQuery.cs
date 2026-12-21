@@ -32,7 +32,8 @@ public sealed record SessionStart(
     IReadOnlyList<WaitingItem> YourClaims,
     IReadOnlyList<WaitingItem>? EscalatedFromAgents = null,
     IReadOnlyList<WaitingItem>? AgentWorkToConfirm = null,
-    IReadOnlyList<WaitingItem>? AgentsAtWork = null);
+    IReadOnlyList<WaitingItem>? AgentsAtWork = null,
+    IReadOnlyList<WaitingItem>? HumanReviewNeeded = null);
 
 /// <summary>One line in the check. Note says why it is listed, when that is not obvious.</summary>
 public sealed record WaitingItem(Guid Id, string Title, string? Note = null);

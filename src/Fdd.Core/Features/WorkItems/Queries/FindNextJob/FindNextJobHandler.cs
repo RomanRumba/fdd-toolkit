@@ -16,12 +16,18 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
     private static readonly WorkItemStatus[] OpenStatuses =
     [
         WorkItemStatus.Reported, WorkItemStatus.Assessing, WorkItemStatus.Partial, WorkItemStatus.Failed, WorkItemStatus.Fixing,
-        WorkItemStatus.Accepted, WorkItemStatus.Analyzed, WorkItemStatus.InDesign, WorkItemStatus.InBuild, WorkItemStatus.InReview,
+        WorkItemStatus.WaitingForApproval, WorkItemStatus.Accepted, WorkItemStatus.Analyzed, WorkItemStatus.InDesign, WorkItemStatus.InBuild, WorkItemStatus.InReview,
     ];
 
     // Finish work before starting new work: what unblocks others comes first.
+    // Panel jobs are ordered as "panel".
+    private const string PanelJob = "panel";
+
     private static readonly string[] JobOrder =
-        [WorkItem.CompleteJob, WorkItem.ReviewJob, WorkItem.FixJob, WorkItem.BuildJob, WorkItem.AssessJob, WorkItem.DesignJob, WorkItem.AnalyzeJob];
+    [
+        WorkItem.CompleteJob, PanelJob, WorkItem.ReviewJob, WorkItem.ReviseJob, WorkItem.FixJob, WorkItem.BuildJob, WorkItem.AssessJob,
+        WorkItem.DesignJob, WorkItem.AnalyzeJob,
+    ];
 
     public async Task<NextJobs> Handle(FindNextJobQuery query, CancellationToken ct)
     {
@@ -42,16 +48,15 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
             .Include(w => w.Approvals)
             .ToListAsync(ct);
 
-        var agentIds = isAgent
-            ? (await db.People.AsNoTracking().Where(p => p.Kind == PersonKind.Agent).Select(p => p.Id).ToListAsync(ct)).ToHashSet()
-            : [];
+        var agentIds = isAgent ? await guard.AgentIdsAsync(ct) : new HashSet<Guid>();
         bool? onlyDeveloper = null;
         var jobs = new List<(WorkItem Item, string Job)>();
         foreach (var item in items)
         {
-            if (item.QueuedJob(settings) is not { } job
+            // An agent gets panel jobs at review gates, never one agent's review; a human decides gates outside the queue.
+            if ((isAgent ? item.AgentJob(settings, agentIds) : item.QueuedJob(settings)) is not { } job
                 || (item.IsClaimedAt(now) && item.ClaimedById != me)
-                || !allowed(AgentGuard.StepForJob(job))
+                || !allowed(AgentGuard.StepFor(item, job, settings, agentIds))
                 || (job == WorkItem.BuildJob && isAgent && item.IsEscalatedFromAgents(settings)))
                 continue;
             // A human completes from session_start, not from the queue, and a human's own build stays theirs to complete.
@@ -66,7 +71,7 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
 
         return new NextJobs(jobs
             .OrderBy(j => j.Item.IsClaimedAt(now) && j.Item.ClaimedById == me ? 0 : 1)
-            .ThenBy(j => Array.IndexOf(JobOrder, j.Job))
+            .ThenBy(j => Array.IndexOf(JobOrder, WorkItem.IsPanelJob(j.Job) ? PanelJob : j.Job))
             .ThenBy(j => j.Item.Severity == Severity.Critical ? 0 : 1)
             .ThenBy(j => j.Item.Priority ?? int.MaxValue)
             .ThenBy(j => j.Item.CreatedAt)
@@ -80,6 +85,8 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
         WorkItem.AssessJob or WorkItem.FixJob => "fix-bug",
         WorkItem.AnalyzeJob => "analyze",
         WorkItem.CompleteJob => "build", // its last section
+        WorkItem.ReviseJob => "update-feature",
+        _ when WorkItem.IsPanelJob(job) => "panel-review",
         _ => job, // design, build, review
     };
 }

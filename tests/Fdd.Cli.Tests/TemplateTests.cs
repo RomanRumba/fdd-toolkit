@@ -20,7 +20,7 @@ public sealed partial class TemplateTests : IDisposable
         Assert.Contains("skills/grill-me/SKILL.md", TemplateInstaller.Templates);
         Assert.Contains("skills/approve-feature/SKILL.md", TemplateInstaller.Templates);
         Assert.Contains("docs/project-description.md", TemplateInstaller.Templates);
-        Assert.Equal(38, TemplateInstaller.Templates.Count);
+        Assert.Equal(39, TemplateInstaller.Templates.Count);
     }
 
     [Fact]

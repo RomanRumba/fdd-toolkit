@@ -313,6 +313,24 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                 .ToList();
         }
 
+        // Work the agent panel sent to a human review: for the human senior developers and project owners, who are told.
+        var humanReviews = new List<WaitingItem>();
+        if (myRoles.Any(r => r.Name is BuiltInRoles.SeniorDeveloper or BuiltInRoles.ProjectOwner)
+            && !await db.People.AnyAsync(p => p.Id == me && p.Kind == PersonKind.Agent, ct))
+        {
+            var escalatedByPanel = await items.Where(w => w.PanelEscalated).Include(w => w.Approvals).OrderBy(w => w.CreatedAt).ToListAsync(ct);
+            if (escalatedByPanel.Count > 0)
+            {
+                var agentIds = (await db.People.AsNoTracking().Where(p => p.Kind == PersonKind.Agent).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+                humanReviews = escalatedByPanel
+                    .Where(w => w.IsWaitingForHumanReview(settings, agentIds))
+                    .Select(w => new WaitingItem(w.Id, w.Title,
+                        $"the agent panel asks a human to decide the {WorkItem.GateName(w.PanelGate!.Value)}: read its comments"))
+                    .Take(MaxPerList)
+                    .ToList();
+            }
+        }
+
         return new SessionStart(
             name,
             myRoles.Select(r => r.Name).Order().ToList(),
@@ -337,6 +355,7 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
             claims.Select(c => new WaitingItem(c.Id, c.Title, FormattableString.Invariant($"claimed until {c.ClaimExpiresAt:yyyy-MM-dd HH:mm} UTC"))).ToList(),
             escalated.Take(MaxPerList).ToList(),
             agentWorkToConfirm.Take(MaxPerList).ToList(),
-            agentsAtWork);
+            agentsAtWork,
+            humanReviews);
     }
 }

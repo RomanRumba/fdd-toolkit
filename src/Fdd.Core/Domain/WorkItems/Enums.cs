@@ -80,6 +80,10 @@ public enum CommentSource
     Analyze,
     Criticize,
     Review,
+    /// <summary>One expert's verdict in an agent panel.</summary>
+    Panel,
+    /// <summary>What a stage leaves for the next one.</summary>
+    Handoff,
 }
 
 public enum FindingSeverity

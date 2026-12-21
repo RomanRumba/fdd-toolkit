@@ -29,12 +29,17 @@ internal sealed class GetVisionHandler(FddDbContext db, ICurrentUser user) : IQu
         var pauses = new List<string>();
         if (settings.MinimumApprovals > 0 && !settings.AgentsMay(SettingKeys.AgentsApproveFeature))
             pauses.Add($"a human approves each feature ({SettingKeys.MinimumApprovals}, {SettingKeys.AgentsApproveFeature})");
-        if (settings.ConfirmAnalysisResults)
-            pauses.Add($"a human confirms each analysis ({SettingKeys.ConfirmAnalysisResults})");
+        if (settings.ConfirmAnalysisResults && !settings.AgentsMay(SettingKeys.AgentsConfirmAnalysis))
+            pauses.Add($"a human confirms each analysis ({SettingKeys.ConfirmAnalysisResults}, {SettingKeys.AgentsConfirmAnalysis})");
         if (!settings.AgentsMay(SettingKeys.AgentsConfirmAnalysis))
             pauses.Add($"a human decides when it is not clear if a feature touches the core system ({SettingKeys.AgentsConfirmAnalysis})");
-        if (settings.DesignReviewBeforeBuild)
-            pauses.Add($"a senior developer reviews each design ({SettingKeys.DesignReviewBeforeBuild})");
+        if (!settings.AgentsMay(SettingKeys.AgentsDesignReview))
+            pauses.Add(settings.DesignReviewBeforeBuild
+                ? $"a senior developer reviews each design ({SettingKeys.DesignReviewBeforeBuild}, {SettingKeys.AgentsDesignReview})"
+                : $"a senior developer reviews the design of each feature that touches the core system ({SettingKeys.AgentsDesignReview})");
+        // Agents decide the other gates as a panel of three; the panel can still send a feature to a human.
+        pauses.Add("the agent panel sends a feature to a human when it changes the hosting infrastructure, adds a security risk or changes the coding structure, "
+            + $"or when it fails the panel {settings.AgentsMaxReviewRounds} times in a row ({SettingKeys.AgentsMaxReviewRounds})");
 
         return new VisionView(vision.Id, vision.Ref, vision.Title, vision.Status, vision.Content,
             vision.Criteria.OrderBy(c => c.Number).Select(c => new CriterionView(c.Number, c.Text, c.IsMet, c.Evidence, c.CheckedAt)).ToList(),

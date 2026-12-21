@@ -44,7 +44,8 @@ public sealed class NotificationTests : IAsyncLifetime
           "bug-question-answered":"{by} answered about \"{title}\": {answer}",
           "code-reviewed":"{by} reviewed \"{title}\".",
           "agent-work-ready":"An agent built \"{title}\". Confirm it.",
-          "agent-escalated":"Agents failed \"{title}\"."
+          "agent-escalated":"Agents failed \"{title}\".",
+          "human-review-needed":"Decide the {gate} of \"{title}\": {reason}"
         }}
         """;
 
@@ -289,6 +290,27 @@ public sealed class NotificationTests : IAsyncLifetime
 
         await Reviewed(agents, builtBy: agent, passed: false); // below agents.max-review-rounds: nobody is told
         Assert.Empty(_channel.Sent);
+    }
+
+    [Fact]
+    public async Task A_panel_that_asks_for_a_human_tells_the_human_senior_developers_and_project_owners()
+    {
+        var agent = await _host.AddAgent("Panel Agent", BuiltInRoles.SeniorDeveloper, BuiltInRoles.ProjectOwner);
+        var id = await Submitted("Print a receipt", ApproverRef.Person(_approver));
+        _channel.Sent.Clear();
+
+        await _host.Db(async db =>
+        {
+            db.OutboxMessages.Add(new OutboxMessage(_host.ProjectId, "HumanReviewRequested", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                workItemId = id, projectId = _host.ProjectId, gate = "design review", reason = "It needs a new queue.", byId = agent,
+            })));
+            await db.SaveChangesAsync(Ct);
+        });
+        await Sync();
+
+        const string text = "Decide the design review of \"Print a receipt\": It needs a new queue.";
+        Assert.Equal([("U-CHRIS", text), ("U-PAT", text)], _channel.Sent.Order());
     }
 
     /// <summary>A code review event as the domain raises it, sent through the outbox.</summary>

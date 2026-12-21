@@ -19,6 +19,7 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.Property(w => w.Description).IsRequired();
         b.Property(w => w.FeatureFilePath).HasMaxLength(Lengths.Path);
         b.Property(w => w.DeliveredIn).HasMaxLength(WorkItem.DeliveredInLength);
+        b.Property(w => w.PanelSubject).HasMaxLength(40);
 
         b.HasOne<Project>().WithMany().HasForeignKey(w => w.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Person>().WithMany().HasForeignKey(w => w.AuthorId).OnDelete(DeleteBehavior.Restrict);
@@ -37,6 +38,7 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.HasMany(w => w.Tasks).WithOne().HasForeignKey(t => t.WorkItemId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(w => w.Documents).WithOne().HasForeignKey(d => d.WorkItemId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(w => w.Dependencies).WithOne().HasForeignKey(d => d.WorkItemId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(w => w.PanelVerdicts).WithOne().HasForeignKey(v => v.WorkItemId).OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(w => new { w.ProjectId, w.Type, w.Status });
         b.HasIndex(w => w.ClaimedById);
@@ -91,6 +93,7 @@ internal sealed class WorkItemCommentConfiguration : EntityConfiguration<WorkIte
     {
         b.ToTable("WorkItemComments");
         b.Property(c => c.Body).IsRequired();
+        b.Property(c => c.Stage).HasMaxLength(WorkItemComment.StageLength);
         b.HasOne<Person>().WithMany().HasForeignKey(c => c.AuthorId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(c => new { c.WorkItemId, c.CreatedAt });
     }
@@ -147,5 +150,16 @@ internal sealed class WorkItemDependencyConfiguration : EntityConfiguration<Work
         b.HasOne<WorkItem>().WithMany().HasForeignKey(d => d.DependsOnId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(d => new { d.WorkItemId, d.DependsOnId }).IsUnique();
         b.HasIndex(d => d.DependsOnId);
+    }
+}
+
+internal sealed class PanelVerdictConfiguration : EntityConfiguration<PanelVerdict>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<PanelVerdict> b)
+    {
+        b.ToTable("PanelVerdicts");
+        b.Property(v => v.Reason).HasMaxLength(PanelVerdict.ReasonLength).IsRequired();
+        b.HasOne<Person>().WithMany().HasForeignKey(v => v.ReviewerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(v => new { v.WorkItemId, v.Round, v.Expert }).IsUnique();
     }
 }

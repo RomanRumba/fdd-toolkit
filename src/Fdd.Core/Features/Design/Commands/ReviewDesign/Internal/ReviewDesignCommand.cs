@@ -11,4 +11,5 @@ namespace Fdd.Core.Features.Design.Commands.ReviewDesign;
 /// </summary>
 [RequiresRole(BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsDesignReview)]
+[DecidesGate]
 public sealed record ReviewDesignCommand(Guid WorkItemId, ApprovalDecision Decision, string? Reason) : ICommand<Result<DesignState>>;

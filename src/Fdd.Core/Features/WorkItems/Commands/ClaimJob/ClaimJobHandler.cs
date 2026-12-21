@@ -4,6 +4,7 @@ using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Persistence;
 using Fdd.Core.Security;
 using Fdd.Core.Settings;
+using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 
@@ -18,7 +19,12 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             return Error.NotFound($"No work item {command.WorkItemId} in this project.");
 
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
-        var job = item.QueuedJob(settings);
+        var isAgent = await guard.IsAgentAsync(ct);
+        var agentIds = isAgent ? await guard.AgentIdsAsync(ct) : new HashSet<Guid>();
+        // An agent gets panel jobs at review gates, never one agent's review.
+        var job = isAgent ? item.AgentJob(settings, agentIds) : item.QueuedJob(settings);
+        if (job is null && isAgent && item.IsWaitingForHumanReview(settings, agentIds))
+            return Error.Conflict($"The agent panel sent \"{item.Title}\" to a human review. A human decides it now. Nothing was claimed.");
         if (command.Job is { } expected && job is not null && !string.Equals(expected.Trim(), job, StringComparison.OrdinalIgnoreCase))
         {
             return Error.Conflict(job == Domain.WorkItems.WorkItem.BuildJob && expected.Trim().Equals(Domain.WorkItems.WorkItem.ReviewJob, StringComparison.OrdinalIgnoreCase)
@@ -27,21 +33,24 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
         }
 
         // An agent claims only the jobs the project lets agents do; the job then waits for a human.
-        if (job is not null && await guard.CheckAsync(AgentGuard.StepForJob(job), ct) is { } refused)
+        if (job is not null && await guard.CheckAsync(AgentGuard.StepFor(item, job, settings, agentIds), ct) is { } refused)
             return refused;
-        if (job == WorkItem.BuildJob && item.IsEscalatedFromAgents(settings) && await guard.IsAgentAsync(ct))
+        if (job == WorkItem.BuildJob && item.IsEscalatedFromAgents(settings) && isAgent)
             return Error.Denied(AgentGuard.EscalatedMessage(item.RejectedCodeReviews));
 
         // The builder reviews their own code (through a fresh agent) only when no other developer could.
         var builderMayReview = job == Domain.WorkItems.WorkItem.ReviewJob && item.SubmittedForReviewById == user.PersonId
             && await db.IsOnlyDeveloperAsync(user.PersonId, user.ProjectId, ct);
-        var claimed = item.Claim(user.PersonId, clock.GetUtcNow().UtcDateTime, settings, builderMayReview);
+        var claimed = item.Claim(user.PersonId, clock.GetUtcNow().UtcDateTime, settings, builderMayReview, job);
         if (!claimed.IsSuccess)
             return claimed.Error;
 
+        var gate = WorkItem.IsPanelJob(job) ? item.PendingGate(settings, agentIds) : null;
+        var handoffs = await Handoffs(item.Id, ct);
+
         // A bug has no feature file: its report is read with get_bug, so nothing here would be used.
         if (item.Type != Domain.WorkItems.WorkItemType.Feature)
-            return new ClaimedJob(item.Id, job!, item.ClaimExpiresAt!.Value, null, false, null, null);
+            return new ClaimedJob(item.Id, job!, item.ClaimExpiresAt!.Value, null, false, null, null, gate, handoffs);
 
         var document = item.Documents.MaxBy(d => d.Version);
         return new ClaimedJob(
@@ -52,7 +61,27 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             FileAlreadyRecorded: item.FeatureFilePath is not null,
             document?.Version,
             // Once the file is recorded it holds the write-up; sending it again only fills the agent's context.
-            item.FeatureFilePath is null ? document?.Content : null);
+            item.FeatureFilePath is null ? document?.Content : null,
+            gate,
+            handoffs);
+    }
+
+    private const int MaxHandoffs = 8;
+
+    /// <summary>What the earlier stages left for this one, oldest first: the newest few.</summary>
+    private async Task<IReadOnlyList<Handoff>> Handoffs(Guid workItemId, CancellationToken ct)
+    {
+        var newest = await (
+                from c in db.WorkItemComments.AsNoTracking()
+                join p in db.People.AsNoTracking() on c.AuthorId equals p.Id into authors
+                from p in authors.DefaultIfEmpty()
+                where c.WorkItemId == workItemId && c.Source == CommentSource.Handoff
+                orderby c.CreatedAt descending
+                select new Handoff(c.Stage ?? "", p == null ? null : p.Name, c.CreatedAt, c.Body))
+            .Take(MaxHandoffs)
+            .ToListAsync(ct);
+        newest.Reverse();
+        return newest;
     }
 
     /// <summary>docs/features/todo/&lt;title-as-slug&gt;-&lt;short id&gt;.md</summary>

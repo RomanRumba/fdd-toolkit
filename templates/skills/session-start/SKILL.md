@@ -30,6 +30,7 @@ what to run:
 | codeReviewsWaiting | `/review <id>`, in a fresh session or subagent (not by the builder) |
 | agentWorkToConfirm | an agent built it and the review passed: check the code, then `/build <id>` to confirm completion. When the note says that an agent may complete it, this is optional |
 | escalatedFromAgents | agents failed its code review too often: `/build <id>`, a human builds it now |
+| humanReviewNeeded | the agent panel sent a gate to a human: it changes the hosting, adds a security risk or changes the coding structure, or agents failed the panel too often. Read the panel's comments ("Agent panel, round N"), then decide the gate the note names with its own skill: `/approve-feature`, confirm the analysis, `/design <id>` (the reviewing section) or `/review <id>`. A decision that asks for changes sends the work back to the agents |
 | agentsAtWork | what the project's agents work on now. Information only: no action |
 | bugWork | `/fix-bug <id>`, critical first; the note says whether to assess, continue, fix or test. A bug "waiting for the reporter's answer" needs nothing from you until it comes back |
 | yourBugsToVerify | check the fix with the original steps, then `/fix-bug <id>` to give the verdict |

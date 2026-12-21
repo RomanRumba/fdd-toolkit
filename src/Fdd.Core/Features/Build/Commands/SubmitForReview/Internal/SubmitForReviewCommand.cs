@@ -10,4 +10,5 @@ namespace Fdd.Core.Features.Build.Commands.SubmitForReview;
 /// </summary>
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 [AgentStep(SettingKeys.AgentsBuild)]
+[EndsStage]
 public sealed record SubmitForReviewCommand(Guid WorkItemId, string Summary) : ICommand<Result>;

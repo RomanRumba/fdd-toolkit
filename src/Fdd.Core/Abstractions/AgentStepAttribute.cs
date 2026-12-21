@@ -17,3 +17,17 @@ public sealed class HumanOnlyAttribute(string reason) : Attribute
 {
     public string Reason { get; } = reason;
 }
+
+/// <summary>
+/// The command decides a review gate. An agent never decides one alone: three fresh agents decide it as a panel
+/// (record_panel_verdict). Humans are not affected.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
+public sealed class DecidesGateAttribute : Attribute;
+
+/// <summary>
+/// The command ends a stage of the work item named by the command's <c>WorkItemId</c>. An agent must first record a
+/// hand-off for the next stage (record_handoff), which starts with a fresh agent. Humans are not affected.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
+public sealed class EndsStageAttribute : Attribute;

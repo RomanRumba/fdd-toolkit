@@ -1,8 +1,8 @@
 namespace Fdd.Core.Domain.WorkItems;
 
 /// <summary>
-/// The feedback thread. Comments from people, and findings from /criticize and /review
-/// (those carry a severity and a reference to their evidence).
+/// The feedback thread. Comments from people, findings from /criticize and /review (those carry a severity and a
+/// reference to their evidence), verdicts of agent panels, and the hand-offs between stages.
 /// </summary>
 public sealed class WorkItemComment : Entity, IWorkItemPart
 {
@@ -10,7 +10,7 @@ public sealed class WorkItemComment : Entity, IWorkItemPart
 
     internal WorkItemComment(
         Guid workItemId, CommentSource source, Guid? authorId, string body,
-        FindingSeverity? severity = null, string? evidence = null)
+        FindingSeverity? severity = null, string? evidence = null, string? stage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
         WorkItemId = workItemId;
@@ -19,6 +19,7 @@ public sealed class WorkItemComment : Entity, IWorkItemPart
         Body = body;
         Severity = severity;
         Evidence = evidence;
+        Stage = stage;
     }
 
     public Guid WorkItemId { get; private set; }
@@ -28,6 +29,11 @@ public sealed class WorkItemComment : Entity, IWorkItemPart
     public FindingSeverity? Severity { get; private set; }
     public string? Evidence { get; private set; }
     public bool IsDismissed { get; private set; }
+
+    public const int StageLength = 30;
+
+    /// <summary>For a hand-off: the job it ends, e.g. design or panel-security.</summary>
+    public string? Stage { get; private set; }
 
     public bool IsFinding => Source is CommentSource.Criticize or CommentSource.Review;
 

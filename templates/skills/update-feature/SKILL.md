@@ -43,3 +43,15 @@ Call `update_feature` with the complete revised write-up (not only the changes).
 `fileToRemove`, delete that file from the repo.
 
 Tell the user the feature is waiting for approval again, from the same approvers.
+
+## Revise after a rejection
+
+For an AI agent with the job `revise`: an approval of a feature that an agent wrote was rejected, often by the
+agent panel. No human is in the conversation. Do not ask; skip steps 1 and 2.
+
+1. Read the rejection reasons in `get_work_item`, and the panel's comments ("Agent panel, round N").
+2. Read the latest version with `get_document`. Change only what the reasons ask for. Keep the rest exactly as it
+   was. Never invent a business rule, an amount or a limit: when only a human knows it, write it under *Open
+   questions*, and say so in the hand-off.
+3. `record_handoff` with the job `revise`: each reason and how you changed the write-up for it.
+4. `update_feature` with the complete revised write-up. A new approval round starts, and a new panel checks it.

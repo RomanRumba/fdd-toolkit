@@ -27,7 +27,7 @@ internal sealed class NotificationHandler(
     private static readonly HashSet<string> Types =
     [
         "FeatureSubmitted", "ApprovalDecisionRecorded", "StatusChanged", "CoreFeatureFlagged", "DesignReviewRequested",
-        "DesignReviewed", "CodeReviewRequested", "CodeReviewed", "BugQuestionAsked", "BugQuestionAnswered",
+        "DesignReviewed", "CodeReviewRequested", "CodeReviewed", "BugQuestionAsked", "BugQuestionAnswered", "HumanReviewRequested",
     ];
 
     public bool Handles(string messageType) => Types.Contains(messageType);
@@ -87,6 +87,7 @@ internal sealed class NotificationHandler(
             ["severity"] = item.Severity?.ToString().ToLowerInvariant(),
             ["question"] = Text(data, "question"),
             ["answer"] = Text(data, "answer"),
+            ["gate"] = Text(data, "gate"),
         });
 
         TrackerConnection target;
@@ -128,6 +129,7 @@ internal sealed class NotificationHandler(
         "CodeReviewed" => (NotificationEvents.CodeReviewed, Id(data, "reviewedById")),
         "BugQuestionAsked" => (NotificationEvents.BugQuestionAsked, Id(data, "askedById")),
         "BugQuestionAnswered" => (NotificationEvents.BugQuestionAnswered, Id(data, "answeredById")),
+        "HumanReviewRequested" => (NotificationEvents.HumanReviewNeeded, Id(data, "byId")),
         "StatusChanged" => (Text(data, "to") switch
         {
             nameof(WorkItemStatus.Accepted) => NotificationEvents.FeatureAccepted,
@@ -204,6 +206,15 @@ internal sealed class NotificationHandler(
                         from pr in db.PersonRoles.AsNoTracking()
                         join p in db.People.AsNoTracking() on pr.PersonId equals p.Id
                         where pr.ProjectId == projectId && humanDeveloperRoleIds.Contains(pr.RoleId) && p.Kind == PersonKind.Human
+                        select pr.PersonId)
+                    .ToListAsync(ct);
+
+            case NotificationEvents.HumanReviewNeeded:
+                var deciderRoleIds = BuiltInRoles.All.Where(r => r.Name is BuiltInRoles.SeniorDeveloper or BuiltInRoles.ProjectOwner).Select(r => r.Id).ToList();
+                return await (
+                        from pr in db.PersonRoles.AsNoTracking()
+                        join p in db.People.AsNoTracking() on pr.PersonId equals p.Id
+                        where pr.ProjectId == projectId && deciderRoleIds.Contains(pr.RoleId) && p.Kind == PersonKind.Human
                         select pr.PersonId)
                     .ToListAsync(ct);
 

@@ -371,8 +371,8 @@ feature set, with its percentage and whether it is late. As in FDD, the report c
 features waiting for approval are shown apart, as proposed.
 
 The setup and helper skills: `/setup-project`, `/model`, `/import-domain-model`, `/sync-code`, `/external-system` (Azure DevOps, GitHub Issues, Jira),
-`/notifications` (Slack), `/attach-file`, `/export-feature`, plus `grill-me`, `owner-agent` and
-`definition-of-done`, which other skills follow.
+`/notifications` (Slack), `/attach-file`, `/export-feature`, plus `grill-me`, `owner-agent`, `definition-of-done`
+and `panel-review` (one expert of the agent panel), which other skills follow.
 
 How strict the process is comes from the project's settings, set by a preset (`solo`, `small-team`, `company`) and
 changed one by one through the agent: how many people approve a feature (0 in solo: a submitted feature is accepted
@@ -390,15 +390,15 @@ rights. The `agents.*` settings, which only a human changes, say which steps age
 |---|---|---|
 | `agents.enabled` | Everything: false stops every change an agent asks for | true |
 | `agents.add-feature` | Add new features: create, write and submit them | false |
-| `agents.approve-feature` | Approve or reject features | false |
+| `agents.approve-feature` | Approve or reject features, as a panel | false |
 | `agents.clarify-feature` | Answer questions about a feature, change it | false |
 | `agents.analyze` | Analyze features | true |
-| `agents.confirm-analysis` | Confirm an analysis, decide about the core system | false |
+| `agents.confirm-analysis` | Confirm an analysis, as a panel | false |
 | `agents.plan` | Priorities and feature sets | true |
 | `agents.design` | Design | true |
-| `agents.design-review` | Review designs | true |
+| `agents.design-review` | Review designs, as a panel | true |
 | `agents.build` | Build | true |
-| `agents.code-review` | Review code | true |
+| `agents.code-review` | Review code, as a panel | true |
 | `agents.complete-feature` | Confirm that a feature is complete | false |
 | `agents.bugs` | Report, assess, fix and verify bugs | true |
 | `agents.schema` | Mark schema changes applied, DBA sign-off | false |
@@ -407,12 +407,13 @@ When a step is off, the server refuses the agent with the setting's name, and th
 
 To let agents add features and finish them, ask your AI agent to turn on `agents.add-feature` and
 `agents.complete-feature`. In solo, a submitted feature is accepted at once. In a team, the named approvers still
-approve it: turn on `agents.approve-feature` to let an agent be one, but nobody approves their own feature. The other
-rules stay: the code review must pass, and open review findings must be closed. "Complete" does not merge anything:
+approve it: turn on `agents.approve-feature` to let the agent panel decide the requests for a role or for an agent. A
+person named as approver still decides their own. The other rules stay: the code review must pass, and open review
+findings must be closed. "Complete" does not merge anything:
 the code stays on the branch `fdd/<ref>` until a human merges it.
 
 An agent works one job per session with `/agent-work`: `next_job` finds the most urgent job the agent may do (its own
-claims, then completions when they are allowed, reviews, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
+claims, then completions when they are allowed, panel jobs, revisions, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
 matching skill. It never waits for a human: it asks with `request_clarification` or `ask_reporter` and stops. After
 `agents.max-review-rounds` (default 3) failed code reviews, agents stop building that feature, and `session_start`
 shows it to humans (`escalatedFromAgents`). Finished agent work waits for a human in `agentWorkToConfirm`; with
@@ -421,7 +422,30 @@ shows it to humans (`escalatedFromAgents`). Finished agent work waits for a huma
 To see the agents: `session_start` shows humans what the agents work on now (`agentsAtWork`), and `agent_activity`
 (used by `/progress`) lists each agent's claims and its status changes of the last days, the work that waits for a
 human to confirm completion, and the escalated builds. With a notification channel, the events `agent-work-ready` and
-`agent-escalated` tell the human developers. An agent has no inbox, so it is never notified.
+`agent-escalated` tell the human developers, and `human-review-needed` tells the senior developers and project owners.
+An agent has no inbox, so it is never notified.
+
+#### Full agentic work: hand-offs and the agent panel
+
+Two rules keep agents that work alone honest:
+
+1. **Each stage is a fresh agent, and leaves a hand-off.** The runner starts a new session for each job, so no stage
+   carries the context of the one before. Before an agent ends a stage (saves an analysis or a design, submits code,
+   assesses or fixes a bug, revises a feature), it records with `record_handoff` what it did and why, the decisions it
+   made, where the work is, what is open, and what the next stage must check. The server refuses to end the stage
+   without one. The next agent gets the hand-offs with its claim.
+2. **No agent decides a review gate alone.** At a feature approval, an analysis confirmation, a design review and a
+   code review, three fresh agents check the work, each in its own session: one for **security**, one that knows how
+   the system is **hosted**, and one that follows the project's **coding** setup (`/panel-review`). Then:
+   - all three clear: the work goes on;
+   - problems that an agent can fix: the work goes back to the agent that did it, and a new panel checks it again;
+   - a change to the hosting infrastructure, a new security risk or a decision that changes the coding structure, or
+     `agents.max-review-rounds` (default 3) rounds in a row with problems: a human decides. `session_start` shows it to
+     the senior developers and project owners (`humanReviewNeeded`), and `human-review-needed` tells them.
+
+A gate is a panel's only when its `agents.*` setting is on; else a human decides it, as before. Humans still decide
+gates alone. One agent identity can sit on the panel, because each expert is a new session; the verdicts and the
+reasons are kept for audit as comments.
 
 To run agents in local mode:
 
@@ -433,7 +457,8 @@ fdd agent run --agent "Reviewer One" --jobs 5
 ```
 
 Each job gets its own session, worktree and branch (`fdd/<ref>`), and a log in `<repository>.agents/logs/`. Use two
-agents: the server does not let an agent review code it built. The default session is Claude Code
+agents if you want different CLIs or models to build and to review: a panel expert is always a new session, but the
+same agent may build and sit on the panel. The default session is Claude Code
 (`claude -p "/agent-work <id>"`), allowed to edit files, use git and call the fdd server; add your build and test
 commands with `--command` or `FDD_AGENT_COMMAND`. To use another AI agent CLI, add `--with codex` (or `gemini`,
 `copilot`, `cursor`, `opencode`). Each agent can have its own CLI, for example Claude Code to build and Codex to
@@ -459,7 +484,8 @@ Instead of single features, you can give agents the end state. `/vision` intervi
 scope, limits, and numbered criteria that can be checked. You approve it. Then agents loop:
 
 1. One agent checks each criterion against the app, with evidence, and adds the features that are missing.
-2. The agents analyze, design, build, review and complete these features one by one. No agent reviews code it built.
+2. The agents analyze, design, build and complete these features one by one. A panel of three fresh agents decides
+   each review.
 3. Back to 1, until every criterion is met.
 
 ```powershell
@@ -478,9 +504,10 @@ fdd agent loop --verify "dotnet test"
   row, when a round adds nothing, or when features wait for a human. Run the same command to go on.
 
 The loop needs these settings on: `agents.add-feature`, `agents.complete-feature`, and the settings for analysis, design,
-build and code review (on by default). It runs without pauses in the preset `solo`. In the other presets it waits
-where a human confirms an analysis or reviews a design. With `agents.approve-feature` on, your approval of the vision
-also approves the features agents add for it.
+build and code review (on by default). It runs without pauses in the preset `solo`. In the other presets the agent
+panel decides the approval, the analysis confirmation and the design review when `agents.approve-feature`,
+`agents.confirm-analysis` and `agents.design-review` are on; else the loop waits for a human there. The panel can always
+send a feature to a human.
 
 On a team server, give one token for each agent: `--token-file one.txt,two.txt`, or `FDD_AGENT_TOKEN` with commas.
 Run the loop on one machine: the vision's branch is in that clone, and the loop never pushes it.

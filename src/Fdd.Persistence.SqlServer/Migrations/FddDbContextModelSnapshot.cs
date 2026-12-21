@@ -1030,6 +1030,56 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.ToTable("FeatureSets", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.WorkItems.PanelVerdict", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Expert")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Gate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("WorkItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewerId");
+
+                    b.HasIndex("WorkItemId", "Round", "Expert")
+                        .IsUnique();
+
+                    b.ToTable("PanelVerdicts", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.WorkItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1123,11 +1173,41 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<Guid?>("OwnerClassId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PanelDone")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("PanelEscalated")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PanelFailedRounds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PanelGate")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("PanelRound")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PanelSubject")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("PanelWorst")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<int?>("Priority")
                         .HasColumnType("int");
 
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("ReanalysisRequested")
+                        .HasColumnType("bit");
 
                     b.Property<string>("RejectionReason")
                         .HasColumnType("nvarchar(max)");
@@ -1326,6 +1406,10 @@ namespace Fdd.Persistence.SqlServer.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Stage")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1886,6 +1970,21 @@ namespace Fdd.Persistence.SqlServer.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.WorkItems.PanelVerdict", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.WorkItems.WorkItem", null)
+                        .WithMany("PanelVerdicts")
+                        .HasForeignKey("WorkItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.WorkItems.WorkItem", b =>
                 {
                     b.HasOne("Fdd.Core.Domain.People.Person", null)
@@ -2057,6 +2156,8 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Navigation("Dependencies");
 
                     b.Navigation("Documents");
+
+                    b.Navigation("PanelVerdicts");
 
                     b.Navigation("Requirements");
 

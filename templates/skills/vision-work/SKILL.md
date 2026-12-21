@@ -49,8 +49,9 @@ For each one, in the order they must be built:
    Rules and edge cases, Out of scope, How we know it works, Open questions. Take the rules from the vision. Never
    invent a business rule, an amount or a limit. When the vision does not say, choose the simplest behaviour that
    meets the criterion and write it as "Assumption: ...".
-3. `submit_feature` with no approvers. When it is refused because an approver is needed, name the role
-   `project-owner`: a human approves it.
+3. `submit_feature` with no approvers. When the project wants approvals, a panel of three agents approves it for
+   the stakeholders. When it is refused because an approver is needed, name the role `project-owner`: a human
+   approves it.
 
 When `create_feature` is refused because the vision has its most features, stop adding.
 
