@@ -10,9 +10,15 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.18.0
 
 Last migration: `Visions`. A downgrade to 0.17.0 deletes the visions, their criteria, and the link from features to them.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.18.0, then run
+`fdd update` in each project.
+
+The vision loop is new and has only run with stand-in sessions in the tests, not yet with a real AI agent. Start with a
+small vision and a low `--max-sessions`.
 
 ### Added
 - **The vision loop**: `/vision` writes the end state of the app with criteria that can be checked, and a human approves
