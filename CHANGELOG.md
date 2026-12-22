@@ -10,11 +10,20 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.19.0
+
+0.18.0 was not published, so this release also brings its changes: the vision loop. See 0.18.0 in
+[CHANGELOG.md](https://github.com/RomanRumba/fdd-toolkit/blob/main/CHANGELOG.md).
 
 Last migration: `PanelReview`. A downgrade to 0.18.0 deletes the synced commits, the pull request or commit of features built
 outside FDD (these features stay, as completed), the agent panels' verdicts and their state, and which job each hand-off
 was for (the hand-offs stay as comments).
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.19.0, then run
+`fdd update` in each project.
+
+The agent panel, the hand-offs and the new `/vision` interview have only run with stand-in sessions in the tests, not
+yet with a real AI agent. The `PanelReview` migration is not tested on SQL Server.
 
 New rules for agents. An agent can no longer decide a review gate alone, and it must record a hand-off before it ends a
 stage. Runners and agent skills from 0.18.0 stop at these steps: run `fdd skills` in each project after the upgrade.

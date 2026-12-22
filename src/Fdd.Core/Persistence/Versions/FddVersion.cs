@@ -24,6 +24,7 @@ public static class FddVersion
         ["0.16.0"] = "ToolkitVersions",
         ["0.17.0"] = "ToolkitVersions",
         ["0.18.0"] = "Visions",
+        ["0.19.0"] = "PanelReview",
     };
 
     /// <summary>"0.16" from "0.16.0-dev.1": the part two versions must share to work together.</summary>
