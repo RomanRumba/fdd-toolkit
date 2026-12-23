@@ -120,9 +120,8 @@ internal static class DowngradeCommand
         var hasUpdate = Version.TryParse(FddVersion.Release(to), out var version) && version >= new Version(0, 16, 0);
         await env.Out.WriteLineAsync(
             $"""
-            Next, install {to}:
-              dotnet tool update -g Fdd.Toolkit --version {to} --allow-downgrade
-              dotnet tool update -g Fdd.Toolkit.Server --version {to} --allow-downgrade
+            {InstallAdvice.ForVersion(to)}
+            Then run, in the project folder:
               {(hasUpdate ? "fdd update" : "fdd skills --update")}
             """);
     }

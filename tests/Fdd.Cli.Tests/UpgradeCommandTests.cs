@@ -159,8 +159,31 @@ public sealed class UpgradeCommandTests : IDisposable
         Assert.Equal("fdd-mcp", FddEntry()["command"]!.GetValue<string>());
         Assert.StartsWith("--", Args()[0]);
         var output = _bed.Out.ToString();
-        Assert.Contains("dotnet tool update -g Fdd.Toolkit --version 0.15.0 --allow-downgrade", output);
+        Assert.Contains("install 0.15.0. It has no files to download, so build it from the source", output);
+        Assert.DoesNotContain("dotnet tool", output);
         Assert.Contains("fdd skills --update", output);
+    }
+
+    [Fact]
+    public async Task Downgrade_shows_the_install_script_for_a_version_with_a_download()
+    {
+        await InitWithInstalledServer();
+
+        Assert.Equal(0, await _bed.Run("downgrade", "--to", "0.17.0", "--yes"));
+
+        var output = _bed.Out.ToString();
+        Assert.Contains(InstallAdvice.Command("0.17.0"), output);
+        Assert.DoesNotContain("dotnet tool", output);
+        Assert.Contains("fdd update", output);
+    }
+
+    [Fact]
+    public void Install_commands_use_the_script_of_the_system()
+    {
+        Assert.EndsWith("install.ps1 | iex", InstallAdvice.Command(windows: true));
+        Assert.EndsWith("install.ps1))) -Version 0.17.0", InstallAdvice.Command("0.17.0", windows: true));
+        Assert.EndsWith("install.sh | sh", InstallAdvice.Command(windows: false));
+        Assert.EndsWith("install.sh | sh -s -- 0.17.0", InstallAdvice.Command("0.17.0", windows: false));
     }
 
     [Fact]

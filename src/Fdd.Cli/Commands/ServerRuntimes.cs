@@ -22,7 +22,7 @@ internal static class ServerRuntimes
         if (env.RuntimeInstaller is { } installer)
             return await installer(Root(env), ct);
         if (env.FindOnPath(InitCommand.ServerCommand) is not { } tool)
-            return (null, "The fdd-mcp tool is not installed. Install it: dotnet tool install -g Fdd.Toolkit.Server");
+            return (null, $"fdd-mcp is not on the PATH. Install fdd and fdd-mcp again: {InstallAdvice.Command()}");
 
         try
         {

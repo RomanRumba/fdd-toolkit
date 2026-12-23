@@ -241,7 +241,10 @@ older version:
 2. `fdd downgrade --to 0.15.0` shows the migrations that it undoes, and the data that this deletes. It changes nothing.
 3. `fdd downgrade --to 0.15.0 --yes` copies a SQLite database first, then undoes the migrations. It points
    `.mcp.json` back at the installed tool.
-4. Install the older version: `./install.ps1 -Version 0.16.0` (Windows) or `sh install.sh 0.16.0` (Linux, macOS).
+4. Install the older version with the command that `fdd downgrade` shows, for example for 0.17.0:
+   - Windows: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.ps1))) -Version 0.17.0`
+   - Linux, macOS: `curl -fsSL https://raw.githubusercontent.com/RomanRumba/fdd-toolkit/main/scripts/install.sh | sh -s -- 0.17.0`
+
    Then run `fdd update`. Versions before 0.16.0 have no ready-to-run build: build them from the source, and run
    `fdd skills --update`.
 
@@ -624,7 +627,7 @@ Or give them to this one command: `fdd init --name "Your Name" --email "you@exam
 **The agent does not show the `fdd` tools.**
 Start the agent in the project folder, and approve the `fdd` server when it asks. For an agent other than Claude
 Code, check that the project uses it (`fdd skills --agent <name>` adds it and writes its MCP config). Check that
-`fdd-mcp` is installed: `dotnet tool list -g`.
+`fdd-mcp` is installed: `fdd-mcp --version`.
 
 **An upgrade says "Access to the path ... is denied".**
 A session that was set up before 0.16.0 runs the installed `fdd-mcp` tool, so Windows locks its files. Close the

@@ -10,6 +10,12 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+### Fixed
+- `fdd downgrade`, and `fdd update` when it cannot find `fdd-mcp`, told you to install the tools from NuGet. They are not
+  there, so the command failed. Both now show the install script, with the version for a downgrade.
+
 ## 0.20.0
 
 0.18.0 and 0.19.0 were not published, so this release also brings their changes: the vision loop, the agent panel, the
