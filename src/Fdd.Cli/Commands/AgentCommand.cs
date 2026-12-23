@@ -66,13 +66,14 @@ internal static class AgentCommand
                     With claude, the first word of --verify (such as dotnet) is added to the tools it may run.
           --with    The AI agent CLI that does the jobs: claude (default), codex, gemini, copilot, cursor or
                     opencode. It must be on the PATH. Each gets the fdd server in its own way, acting as the
-                    agent, and the token only in its environment. FDD_AGENT_WITH sets it too. No agent
-                    has been tried in a real headless run yet: the profiles follow the agents' documentation.
+                    agent, and the token only in its environment. FDD_AGENT_WITH sets it too. Only
+                    claude has done real headless runs (one small project on Windows); the other profiles
+                    follow the agents' documentation and are not yet tried.
           --command The session's command line, to change the agent's default: {prompt}, {workItemId}, {job},
                     {ref}, {mcpConfig} (the agent's config file) and {mcpOptions} (codex) are filled in.
                     Default for claude:
                     claude -p "{prompt}" --mcp-config "{mcpConfig}" --strict-mcp-config
-                      --permission-mode acceptEdits --allowedTools "mcp__fdd" "Bash(git:*)"
+                      --permission-mode acceptEdits --allowedTools "mcp__fdd" "Bash(git:*)" "PowerShell(git *)"
                     Add the build and test commands your project needs to the agent's allowed tools.
                     FDD_AGENT_COMMAND sets it too.
           --dir     The project folder. Default: the current folder.
@@ -357,7 +358,7 @@ internal static class AgentCommand
             sessions.Add(await SessionSetup.Prepare(profile, queue, agentsDirectory, Slug(queue.AgentName), ct));
         // Claude Code runs only the tools it is allowed: the project's own test tool is one of them in a loop.
         var template = args["command"] ?? env.GetVariable("FDD_AGENT_COMMAND")
-            ?? profile.Command + (allowedTool is not null && profile.Name == "claude" ? $" \"Bash({allowedTool}:*)\"" : "");
+            ?? profile.Command + (allowedTool is not null && profile.Name == "claude" ? " " + AgentProfile.ShellRules(allowedTool) : "");
         return (new Workspace(new SessionRunner(env, profile, template, repository, projectDirectory, agentsDirectory, timeout), sessions, baseBranch), 0);
     }
 

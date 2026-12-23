@@ -46,9 +46,6 @@ jobs:
           - { rid: win-arm64, os: windows-latest }
           - { rid: linux-x64, os: ubuntu-latest }
           - { rid: linux-arm64, os: ubuntu-latest }
-          # macOS builds run on macOS, so the executables are signed (macOS refuses unsigned ARM executables).
-          - { rid: osx-x64, os: macos-latest }
-          - { rid: osx-arm64, os: macos-latest }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -69,8 +66,43 @@ jobs:
         if: startsWith(matrix.rid, 'win-')
         shell: pwsh
         run: Compress-Archive -Path out/* -DestinationPath "fdd-$env:VERSION-${{ matrix.rid }}.zip"
-      - name: Package (Linux, macOS)
+      - name: Package (Linux)
         if: ${{ !startsWith(matrix.rid, 'win-') }}
+        run: |
+          chmod +x out/fdd out/fdd-mcp
+          tar -czf "fdd-$VERSION-${{ matrix.rid }}.tar.gz" -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fdd-${{ matrix.rid }}
+          path: fdd-*-${{ matrix.rid }}.*
+
+  # macOS builds run on macOS, so the executables are signed (macOS refuses unsigned ARM executables). GitHub cancels these
+  # jobs when it has no macOS machine free, so the release does not depend on them. Run the failed jobs again later: the
+  # release job then adds the macOS files to the release.
+  build-macos:
+    name: Build ${{ matrix.rid }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-x64, osx-arm64]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Publish fdd and fdd-mcp as single files
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for project in Fdd.Cli Fdd.Mcp; do
+            dotnet publish "src/$project" -c Release -r "${{ matrix.rid }}" --self-contained \
+              -p:Version="$version" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Package
         run: |
           chmod +x out/fdd out/fdd-mcp
           tar -czf "fdd-$VERSION-${{ matrix.rid }}.tar.gz" -C out .
@@ -81,7 +113,9 @@ jobs:
 
   release:
     name: Publish the release
-    needs: build
+    needs: [build, build-macos]
+    # After the macOS builds end, in any way. Not when a test, a Windows or a Linux build failed, or somebody cancelled the run.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -94,10 +128,21 @@ jobs:
       - name: Checksums and release notes
         run: |
           version="${GITHUB_REF_NAME#v}"
+          for rid in win-x64 win-arm64 linux-x64 linux-arm64; do
+            ls dist/fdd-"$version-$rid".* > /dev/null || { echo "The build for $rid is missing." >&2; exit 1; }
+          done
+          missing=""
+          for rid in osx-x64 osx-arm64; do
+            [ -f "dist/fdd-$version-$rid.tar.gz" ] || missing="$missing $rid"
+          done
           (cd dist && sha256sum fdd-* > SHA256SUMS)
           # The release notes are this version's section of CHANGELOG.md.
           awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then echo "CHANGELOG.md has no section '## $version'." >&2; exit 1; fi
+          if [ -n "$missing" ]; then
+            echo "::warning::No macOS build for:$missing. Run the failed jobs again to add it to the release."
+            printf '\n> **macOS:** this release has no files yet for:%s. Until they are added, use an earlier version on these computers.\n' "$missing" >> notes.md
+          fi
           cat >> notes.md <<'NOTES'
 
           ## Install
@@ -115,9 +160,14 @@ jobs:
           Or download the file for your system below, unpack it to a folder on your PATH, and check it against SHA256SUMS.
           After an update, run `fdd update` in each project.
           NOTES
-      - name: Create the release
+      - name: Create the release, or add the late macOS files to it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* --title "FDD Toolkit ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)

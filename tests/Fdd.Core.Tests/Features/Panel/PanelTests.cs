@@ -299,6 +299,63 @@ public sealed class PanelTests : IAsyncLifetime
         return id;
     }
 
+    [Fact]
+    public async Task An_expert_does_not_see_the_verdicts_of_an_open_round_but_a_human_does()
+    {
+        const string secret = "The rounding is wrong in Order.Total.";
+        var id = await AgentSubmitted("Apply a discount to an order");
+        await _host.Send(new ClaimJobCommand(id));
+        await _host.Handoff(id, "panel-security");
+        Assert.True((await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Problems, secret))).IsSuccess);
+
+        var claim = (await _host.Send(new ClaimJobCommand(id))).Value;
+        Assert.Equal("panel-hosting", claim.Job);
+        Assert.Equal("build", Assert.Single(claim.Handoffs!).Job);
+        var seen = (await _host.Query(new ListCommentsQuery(id))).Value;
+        Assert.DoesNotContain(seen, c => c.Body.Contains(secret));
+        Assert.DoesNotContain(seen, c => c.Body.Contains("problems to fix"));
+        Assert.Equal(2, seen.Count(c => c.Body.StartsWith("Hidden: panel round")));
+        Assert.Contains(seen, c => c.Source == CommentSource.Handoff && c.Body == PanelSteps.HandoffText); // the build's
+
+        _host.ActAs(_senior);
+        Assert.Contains(await Comments(id), c => c.Contains(secret));
+
+        // The builder needs the findings when the round is over.
+        _host.ActAs(_agent);
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Hosting, PanelOutcome.Clear, "Nothing changes."));
+        await _host.Send(new ClaimJobCommand(id));
+        Assert.DoesNotContain(await Comments(id), c => c.Contains(secret));
+        var last = await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Coding, PanelOutcome.Clear, "Fits the rules."));
+        Assert.Equal(PanelStep.SentBack, last.Value.Step);
+        Assert.Contains(await Comments(id), c => c.Contains(secret));
+
+        // In the next round, the verdicts of the earlier round stay visible.
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        await _host.Handoff(id, "build");
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed."))).IsSuccess);
+        await _host.Send(new ClaimJobCommand(id));
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "The second look is fine."));
+        var comments = await Comments(id);
+        Assert.Contains(comments, c => c.Contains(secret));
+        Assert.DoesNotContain(comments, c => c.Contains("second look"));
+    }
+
+    [Fact]
+    public async Task Verdicts_are_visible_again_when_a_human_ends_the_round()
+    {
+        var id = await AgentSubmitted("Apply a discount to an order");
+        await _host.Send(new ClaimJobCommand(id));
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "No new way in."));
+        Assert.DoesNotContain(await Comments(id), c => c.Contains("No new way in."));
+
+        _host.ActAs(_senior);
+        var decided = await _host.Send(new RecordReviewVerdictCommand(id, true, "Good."));
+        Assert.True(decided.IsSuccess, decided.ToString());
+
+        _host.ActAs(_agent);
+        Assert.Contains(await Comments(id), c => c.Contains("No new way in."));
+    }
+
     /// <summary>A ready design that the agent builds, with every task done. Leaves the agent acting.</summary>
     private async Task<Guid> AgentBuilding(string title)
     {

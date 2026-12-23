@@ -172,6 +172,10 @@ public sealed class AgentCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Only_agents_that_did_a_real_headless_run_are_marked_as_tried() =>
+        Assert.Equal(["claude"], AgentProfile.All.Values.Where(p => p.Tried).Select(p => p.Name));
+
+    [Fact]
     public async Task An_unknown_agent_cli_is_refused()
     {
         await _bed.Run("agent", "add", "--name", "Builder One");

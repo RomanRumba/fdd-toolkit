@@ -65,7 +65,8 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "(see next_job). Claiming starts the build or the assessment. The claim " +
         "expires after a few hours (a project setting); claim again to renew it. Developers only. Returns the job, the " +
         "feature file's path, the approved write-up to put in it if the file is not recorded yet, the gate of a panel " +
-        "job, and the hand-offs that the earlier stages left (read them first).")]
+        "job, and the hand-offs that the earlier stages left (read them first). For a panel job, gates says for each review " +
+        "gate what is recorded: noDecisionRecorded, waiting, passed or problemsFound, and who decided (panel or human).")]
     public async Task<CallToolResult> ClaimJob(
         [Description("The work item id.")] Guid workItemId,
         [Description("The job you expect, e.g. 'review'. When another job is waiting, the claim is refused and nothing changes.")] string? job = null,

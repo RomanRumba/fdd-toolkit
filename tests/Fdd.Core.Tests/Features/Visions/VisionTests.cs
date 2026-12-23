@@ -3,6 +3,11 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.Analysis.Commands.SaveAnalysis;
+using Fdd.Core.Features.Approvals.Commands.RecordDecision;
+using Fdd.Core.Features.Classes.Commands.CreateClass;
+using Fdd.Core.Features.Design.Commands.SaveDesign;
+using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.Settings.Commands.ApplyPreset;
 using Fdd.Core.Features.Settings.Commands.ChangeSetting;
 using Fdd.Core.Features.Visions.Commands.ApproveVision;
@@ -82,9 +87,12 @@ public sealed class VisionTests : IAsyncLifetime
         _host.ActAs(_owner);
         var other = await Submitted("Something else", null);
 
+        // The panel decides the approval, also in solo.
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
         _host.ActAs(_other);
         Assert.Equal([other], (await _host.Query(new FindNextJobQuery())).Jobs.Select(j => j.WorkItemId));
         Assert.Equal([ofVision], (await _host.Query(new FindNextJobQuery(Vision: true))).Jobs.Select(j => j.WorkItemId));
+        await _host.RunPanel(_other, ofVision); // approved: an analysis waits, which a human may do too
         _host.ActAs(_owner);
         Assert.Equal(2, (await _host.Query(new FindNextJobQuery())).Jobs.Count);
 
@@ -110,6 +118,56 @@ public sealed class VisionTests : IAsyncLifetime
         Assert.Equal(WorkItemStatus.WaitingForApproval, Assert.Single((await View()).Features).Status); // a panel of agents decides
         Assert.Equal(PanelStep.Passed, (await _host.RunPanel(_agent, id)).Step);
         Assert.Equal(WorkItemStatus.Accepted, Assert.Single((await View()).Features).Status);
+    }
+
+    [Fact]
+    public async Task What_agents_do_for_the_vision_passes_every_gate_in_solo_and_an_expert_sees_what_was_decided()
+    {
+        await Approved();
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsConfirmAnalysis, "true"));
+        var order = (await _host.Send(new CreateClassCommand("Order", null))).Value;
+        _host.ActAs(_agent);
+        var id = await Submitted("Sell a product", 1);
+
+        Assert.Equal(["Feature Waiting ", "Analysis NoDecisionRecorded ", "Design NoDecisionRecorded ", "Code NoDecisionRecorded "], await Gates(id));
+        Assert.Equal((ReviewGate.Feature, PanelStep.Passed), Of(await _host.RunPanel(_agent, id)));
+
+        Assert.Equal("analyze", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        await _host.Handoff(id, "analyze");
+        Assert.True((await _host.Send(Analysis(id, order))).Value.AwaitingConfirmation);
+        Assert.Equal((ReviewGate.Analysis, PanelStep.Passed), Of(await _host.RunPanel(_agent, id)));
+
+        Assert.Equal("design", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        await _host.Handoff(id, "design");
+        Assert.True((await _host.Send(new SaveDesignCommand(id, "Approach.", ["Write it"], null))).Value.ReviewRequired);
+        Assert.Equal(["Feature Passed panel", "Analysis Passed panel", "Design Waiting ", "Code NoDecisionRecorded "], await Gates(id));
+        Assert.Equal((ReviewGate.Design, PanelStep.Passed), Of(await _host.RunPanel(_agent, id)));
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+
+        static (ReviewGate, PanelStep) Of(PanelResult result) => (result.Gate, result.Step);
+    }
+
+    [Fact]
+    public async Task Without_the_agents_settings_a_human_decides_the_gates_of_the_vision_and_the_work_of_a_human_keeps_the_rules_of_solo()
+    {
+        await Approved();
+        var order = (await _host.Send(new CreateClassCommand("Order", null))).Value;
+        var pauses = (await View()).Pauses;
+        Assert.Contains(pauses, p => p.Contains(SettingKeys.AgentsApproveFeature));
+        Assert.Contains(pauses, p => p.Contains(SettingKeys.AgentsConfirmAnalysis));
+        _host.ActAs(_agent);
+        var ofAgent = await Submitted("Sell a product", 1);
+        Assert.Empty((await _host.Query(new FindNextJobQuery(Vision: true))).Jobs);
+
+        _host.ActAs(_owner);
+        Assert.True((await _host.Send(new RecordDecisionCommand(ofAgent, ApprovalDecision.Approved, null))).IsSuccess);
+        var ofHuman = await Submitted("Print a receipt", 2);
+        Assert.Equal(2, (await View()).Features.Count(f => f.Status == WorkItemStatus.Accepted));
+        await _host.Send(new ClaimJobCommand(ofHuman));
+        Assert.False((await _host.Send(Analysis(ofHuman, order))).Value.AwaitingConfirmation);
+        Assert.False((await _host.Send(new SaveDesignCommand(ofHuman, "Approach.", ["Write it"], null))).Value.ReviewRequired);
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(ofHuman))).Value.Job);
     }
 
     [Fact]
@@ -197,6 +255,18 @@ public sealed class VisionTests : IAsyncLifetime
         Assert.True((await _host.Send(new SubmitFeatureCommand(id, []))).IsSuccess);
         return id;
     }
+
+    /// <summary>What a panel expert sees of the gates, from its claim.</summary>
+    private async Task<List<string>> Gates(Guid id)
+    {
+        _host.ActAs(_agent);
+        var claimed = await _host.Send(new ClaimJobCommand(id));
+        Assert.True(claimed.IsSuccess, claimed.ToString());
+        return claimed.Value.Gates!.Select(g => $"{g.Gate} {g.State} {g.DecidedBy}").ToList();
+    }
+
+    private static SaveAnalysisCommand Analysis(Guid id, Guid owner) =>
+        new(id, [new RequirementInput(RequirementKind.Functional, "X.")], owner, [owner], [], [], Difficulty.Low, 0.1, "Reasons.");
 
     private async Task<VisionView> View() => (await _host.Query(new GetVisionQuery())).Value;
 

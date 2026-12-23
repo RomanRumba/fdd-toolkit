@@ -528,18 +528,18 @@ fdd agent loop --verify "dotnet test"
   row, when a round adds nothing, or when features wait for a human. Run the same command to go on.
 
 The loop needs these settings on: `agents.add-feature`, `agents.complete-feature`, and the settings for analysis, design,
-build and code review (on by default). It runs without pauses in the preset `solo`. In the other presets the agent
-panel decides the approval, the analysis confirmation and the design review when `agents.approve-feature`,
-`agents.confirm-analysis` and `agents.design-review` are on; else the loop waits for a human there. The panel can always
-send a feature to a human.
+build and code review (on by default). Each feature of the vision passes **every** review gate, in every preset, also in
+`solo`: the approval, the analysis, the design and the code. To let the agent panel decide them all, also turn on
+`agents.approve-feature`, `agents.confirm-analysis` and `agents.clarify-feature` (`agents.design-review` is on by default);
+else the loop waits for a human there. `/vision` asks you for them. The panel can always send a feature to a human.
 
 On a team server, give one token for each agent: `--token-file one.txt,two.txt`, or `FDD_AGENT_TOKEN` with commas.
 Run the loop on one machine: the vision's branch is in that clone, and the loop never pushes it.
 
-Each session uses your AI plan. One feature takes about five sessions. The loop has only run with stand-in sessions in
-the tests, not yet with a real AI agent: start with a small vision and a low `--max-sessions`, and read the logs in
-`<repository>.agents/logs/`. Agents run with your user's rights, and `--verify` runs code that agents wrote: use a
-machine or a container where that is acceptable.
+Each session uses your AI plan. One feature takes about sixteen sessions: four stages and four panels of three. The
+loop has run with Claude Code on one small project only: start with a small vision and a low `--max-sessions`, and
+read the logs in `<repository>.agents/logs/`. Agents run with your user's rights, and `--verify` runs code that agents
+wrote: use a machine or a container where that is acceptable.
 
 ## Supported AI agents
 
@@ -551,7 +551,7 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 
 | Agent | `--agent` | Skills | MCP config | Headless run (`fdd agent run --with`) | Tried in a real run |
 |---|---|---|---|---|---|
-| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Normal sessions: yes. Headless: not yet |
+| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Yes. Headless: one small project, on Windows, in local mode |
 | OpenAI Codex CLI | `codex` | `.agents/skills/` | `.codex/config.toml` | `codex exec`, with `-c mcp_servers.fdd...` | Not yet |
 | Gemini CLI | `gemini` | `.agents/skills/` | `.gemini/settings.json` | `gemini -p`, config from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | Not yet |
 | GitHub Copilot CLI | `copilot` | `.agents/skills/` | `.mcp.json` | `copilot -p`, with `--additional-mcp-config` | Not yet |
@@ -559,8 +559,8 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 | OpenCode | `opencode` | `.agents/skills/` | `opencode.json` | `opencode run`, config from `OPENCODE_CONFIG` | Not yet |
 
 "Not yet" means that FDD writes the files and commands from the agent's documentation, and the tests check them, but
-nobody has done a real run with that agent. No agent, also not Claude Code, has done a real headless job with
-`fdd agent run` yet: the tests use a stand-in session. If a run fails, `--command` changes the command line, and an issue on
+nobody has done a real run with that agent. Claude Code has done real jobs with `fdd agent run` and `fdd agent loop`, but
+only on one small project, on Windows and in local mode; not yet against a team server. If a run fails, `--command` changes the command line, and an issue on
 GitHub helps us fix the profile.
 
 Notes:
@@ -669,6 +669,8 @@ To use the tools that you built, install them as .NET tools (this needs the [.NE
 `.github/workflows/release.yml` runs the tests (SQLite and PostgreSQL), builds single-file programs for Windows,
 Linux and macOS (x64 and ARM), and publishes a GitHub release with `SHA256SUMS` and the version's section of
 `CHANGELOG.md`. A tag with a `-` (for example `v0.17.0-beta.1`) becomes a pre-release.
+GitHub cancels a macOS build when it has no macOS machine free. The release is then published without the macOS files, and
+its notes say so. Run the failed jobs again later (*Re-run failed jobs* on the run's page): this adds the files to the release.
 
 The tests run the real wiring: commands through the dispatcher on SQLite, the MCP server through a real MCP client
 (over pipes for local mode, over HTTP with tokens for team mode), and the CLI against temporary folders.

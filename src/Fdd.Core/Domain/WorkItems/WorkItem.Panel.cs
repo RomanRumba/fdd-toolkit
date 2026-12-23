@@ -83,6 +83,18 @@ public sealed partial class WorkItem
     public bool IsWaitingForHumanReview(Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds) =>
         PanelEscalated && PendingGate(settings, agentIds) is { } gate && gate == PanelGate && GateSubject(gate) == PanelSubject;
 
+    /// <summary>
+    /// The number of the panel round that still waits for verdicts, or null. Its verdicts stay hidden from agents, so each
+    /// expert decides alone. A round that a human ended, by deciding or by changing the work, is not open. Needs approvals loaded.
+    /// </summary>
+    public int? OpenPanelRoundNumber(Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds) =>
+        PanelDone is not (PanelExpert.None or PanelExpert.All)
+        && PendingGate(settings, agentIds) is { } gate && gate == PanelGate && GateSubject(gate) == PanelSubject
+            ? PanelRound : null;
+
+    /// <summary>How each verdict comment of a round starts.</summary>
+    public static string PanelCommentPrefix(int round) => Invariant($"Agent panel, round {round},");
+
     /// <summary>The next panel job at the waiting gate: the first expert without a verdict in this round. Needs approvals loaded.</summary>
     public string? PanelJob(Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds)
     {
@@ -173,7 +185,7 @@ public sealed partial class WorkItem
         var text = reason.Trim();
         _panelVerdicts.Add(new PanelVerdict(Id, gate, PanelRound, expert, by, outcome, text));
         _comments.Add(new WorkItemComment(Id, CommentSource.Panel, by,
-            Invariant($"Agent panel, round {PanelRound}, {GateName(gate)}, {expert.ToString().ToLowerInvariant()} expert: {OutcomeText(outcome)}.\n{text}")));
+            Invariant($"{PanelCommentPrefix(PanelRound)} {GateName(gate)}, {expert.ToString().ToLowerInvariant()} expert: {OutcomeText(outcome)}.\n{text}")));
         PanelDone |= expert;
         if (outcome > PanelWorst)
             PanelWorst = outcome;

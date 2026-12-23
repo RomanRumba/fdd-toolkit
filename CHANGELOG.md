@@ -10,6 +10,48 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## 0.20.0
+
+0.18.0 and 0.19.0 were not published, so this release also brings their changes: the vision loop, the agent panel, the
+hand-offs between stages, `/sync-code` and FDD in a folder of its own. Read their sections, also for the rules that
+changed, in [CHANGELOG.md](https://github.com/RomanRumba/fdd-toolkit/blob/main/CHANGELOG.md).
+
+Last migration: `PanelReview`, as in 0.19.0. A downgrade to 0.19.0 deletes nothing. A downgrade to 0.17.0 deletes what the
+sections of 0.19.0 and 0.18.0 name.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.20.0, then run
+`fdd update` in each project.
+
+The loop, the panel and the hand-offs have run with Claude Code on one small project. Not tested with a real agent: a panel
+that passes work after it was sent back, and the stop after `agents.max-review-rounds` failed rounds. The `PanelReview`
+migration is not tested on SQL Server.
+
+### Changed
+- **What agents do for a vision passes every review gate**, in every preset: the approval, the analysis, the design and the
+  code. A human's own work follows the project's `gates.*` settings, as before. Before, `solo` reviewed only the code.
+  The agent panel decides a gate when its `agents.*` setting is on, else a human does. For a loop that does not wait for
+  you, turn on `agents.approve-feature`, `agents.confirm-analysis` and `agents.clarify-feature`; `/vision` asks for them.
+  One feature now takes about 16 sessions, so give a higher `--max-sessions`.
+- `claim_job` tells a panel expert what is recorded at each gate (`gates`), and `/panel-review` no longer accepts work
+  because "it was approved before". A change to the coding rules, the restrictions or the hosting document is checked as a
+  decision of its own.
+- **Each panel expert decides alone.** `list_comments` hides the verdicts of a panel round from agents until all three are
+  in, and `claim_job` gives an expert no hand-offs of other experts. Humans see everything at all times.
+- **Work outside the vision's scope goes to a human.** The coding expert of the panel compares each feature with the vision's
+  *Out of scope* and limits, also after the vision is achieved, and asks for a human when they conflict.
+- **Claude Code has now done real headless runs** with `fdd agent run` and `fdd agent loop`: from an approved vision to
+  finished code, and panels that stopped a feature for a human or sent it back to an agent. This was one small project, on
+  Windows and in local mode. The help, the README and the runner say so; the other AI agents are still marked as not tried.
+- **A missing macOS build no longer blocks a release.** The Windows and Linux files are published, the notes say which macOS
+  files are missing, and a later run of the failed jobs adds them. `install.sh` says so when a release has no build for the
+  computer. A failed test, Windows or Linux build still stops the release.
+- Agents no longer report a feature without a feature set as work that waits for a human.
+
+### Fixed
+- On Windows, a Claude Code session started by `fdd agent run` or `fdd agent loop` could not run `git` or the test command
+  in its PowerShell tool, so a build could stop without a commit. Both are now allowed there too, as in Bash. When you
+  give your own `--command`, add the `PowerShell(...)` rules yourself.
+
 ## 0.19.0
 
 0.18.0 was not published, so this release also brings its changes: the vision loop. See 0.18.0 in

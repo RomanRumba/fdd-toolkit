@@ -47,7 +47,7 @@ internal sealed class SaveAnalysisHandler(FddDbContext db, ICurrentUser user, Ti
             command.SchemaChanges.Select(s => s.Impact).ToList(), command.Difficulty, command.CoreLikelihood, command.CoreReasons ?? "",
             command.TouchesCoreSystem);
 
-        var outcome = item.SaveAnalysis(user.PersonId, input, settings, now);
+        var outcome = item.SaveAnalysis(user.PersonId, input, settings, now, await guard.IsAgentAsync(ct));
         if (!outcome.IsSuccess)
             return outcome;
 

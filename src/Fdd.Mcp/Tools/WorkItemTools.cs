@@ -180,7 +180,7 @@ public sealed class WorkItemTools(IDispatcher dispatcher)
     }
 
     [McpServerTool(Name = "list_comments", Title = "Read a work item's comments", ReadOnly = true, Idempotent = true)]
-    [Description("A work item's comment thread, oldest first: stakeholder feedback, clarification requests, and findings from reviews.")]
+    [Description("A work item's comment thread, oldest first: stakeholder feedback, clarification requests, findings from reviews, and panel verdicts. Agents do not see the verdicts of a panel round before all three are in.")]
     public async Task<CallToolResult> ListComments(
         [Description("The work item id.")] Guid workItemId,
         CancellationToken ct = default) =>

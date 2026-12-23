@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.Design.Commands.SaveDesign;
 
-internal sealed class SaveDesignHandler(FddDbContext db, ICurrentUser user, TimeProvider clock)
+internal sealed class SaveDesignHandler(FddDbContext db, ICurrentUser user, TimeProvider clock, Security.AgentGuard guard)
     : ICommandHandler<SaveDesignCommand, Result<DesignOutcome>>
 {
     public async Task<Result<DesignOutcome>> Handle(SaveDesignCommand command, CancellationToken ct)
@@ -31,7 +31,7 @@ internal sealed class SaveDesignHandler(FddDbContext db, ICurrentUser user, Time
 
         var now = clock.GetUtcNow().UtcDateTime;
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
-        var outcome = item.SaveDesign(user.PersonId, command.Approach ?? "", command.Tasks ?? [], settings, now);
+        var outcome = item.SaveDesign(user.PersonId, command.Approach ?? "", command.Tasks ?? [], settings, now, await guard.IsAgentAsync(ct));
         if (!outcome.IsSuccess || command.SchemaChanges is not { } changes)
             return outcome;
 

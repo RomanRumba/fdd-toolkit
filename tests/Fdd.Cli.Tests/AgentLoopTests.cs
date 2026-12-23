@@ -60,6 +60,9 @@ public sealed class AgentLoopTests : IAsyncLifetime
             Assert.Equal(0, await _bed.Run("agent", "add", "--name", name, "--roles", "developer,senior-developer"));
         await Send(_personId, new ChangeSettingCommand(SettingKeys.AgentsAddFeature, "true"));
         await Send(_personId, new ChangeSettingCommand(SettingKeys.AgentsCompleteFeature, "true"));
+        // The agent panel decides every gate, so the loop waits for nobody.
+        await Send(_personId, new ChangeSettingCommand(SettingKeys.AgentsApproveFeature, "true"));
+        await Send(_personId, new ChangeSettingCommand(SettingKeys.AgentsConfirmAnalysis, "true"));
         _class = (await Send(_personId, new CreateClassCommand("Sale", null))).Value;
         await Send(_personId, new SaveVisionCommand("A shop", "Sell products.", ["A sale has a total.", "A sale has a receipt."], 5));
     }
@@ -91,6 +94,9 @@ public sealed class AgentLoopTests : IAsyncLifetime
                 await File.WriteAllTextAsync(session.LogPath, "line 1\nTotalTests.Rounds failed", Ct);
                 return File.Exists(Path.Combine(folder, "broken.txt")) ? 1 : 0;
             }
+            // On Windows, Claude Code also uses its PowerShell tool, which a Bash rule does not cover.
+            foreach (var rule in new[] { "Bash(git:*)", "PowerShell(git *)", "Bash(check:*)", "PowerShell(check *)" })
+                Assert.Contains(rule, session.Command);
             var agent = await AgentOf(session);
             if (session.Command.Contains("/vision-work"))
             {
@@ -150,12 +156,13 @@ public sealed class AgentLoopTests : IAsyncLifetime
         var exit = await _bed.Run("agent", "loop", "--verify", "check all");
 
         Assert.True(exit == 0, _bed.Out.ToString() + _bed.Error);
-        // One feature is finished before the next one starts to build, and a panel of three fresh agents reviews each build.
+        // One feature is finished before the next one starts to build, and a panel of three fresh agents decides each gate.
         string[] Panel(string title) => [$"{title} panel-security", $"{title} panel-hosting", $"{title} panel-coding"];
         Assert.Equal(
         [
-            "verify", "round", "Total analyze", "Total design", "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
-            "Receipt analyze", "Receipt design", "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
+            "verify", "round", .. Panel("Total"), .. Panel("Receipt"),
+            "Total analyze", .. Panel("Total"), "Total design", .. Panel("Total"), "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
+            "Receipt analyze", .. Panel("Receipt"), "Receipt design", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
         ], _jobs);
         var vision = await Vision();
         Assert.Equal(VisionStatus.Achieved, vision.Status);

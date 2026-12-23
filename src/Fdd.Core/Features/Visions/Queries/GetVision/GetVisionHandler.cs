@@ -26,18 +26,17 @@ internal sealed class GetVisionHandler(FddDbContext db, ICurrentUser user) : IQu
         if (!settings.CodeReviewBeforeCompletion)
             blockers.Add($"{SettingKeys.CodeReviewBeforeCompletion} is false: agents complete only code that another agent reviewed");
 
+        // Each feature of the vision passes every gate, whatever the project's gates.* settings: a panel of three agents
+        // decides it when agents may, else a human. The panel can still send a feature to a human.
         var pauses = new List<string>();
-        if (settings.MinimumApprovals > 0 && !settings.AgentsMay(SettingKeys.AgentsApproveFeature))
-            pauses.Add($"a human approves each feature ({SettingKeys.MinimumApprovals}, {SettingKeys.AgentsApproveFeature})");
-        if (settings.ConfirmAnalysisResults && !settings.AgentsMay(SettingKeys.AgentsConfirmAnalysis))
-            pauses.Add($"a human confirms each analysis ({SettingKeys.ConfirmAnalysisResults}, {SettingKeys.AgentsConfirmAnalysis})");
+        if (!settings.AgentsMay(SettingKeys.AgentsApproveFeature))
+            pauses.Add($"a human approves each feature ({SettingKeys.AgentsApproveFeature} is false)");
+        else if (!settings.AgentsMay(SettingKeys.AgentsClarifyFeature))
+            pauses.Add($"a human changes each feature that the agent panel rejects ({SettingKeys.AgentsClarifyFeature} is false)");
         if (!settings.AgentsMay(SettingKeys.AgentsConfirmAnalysis))
-            pauses.Add($"a human decides when it is not clear if a feature touches the core system ({SettingKeys.AgentsConfirmAnalysis})");
+            pauses.Add($"a human confirms each analysis, and decides if the feature touches the core system ({SettingKeys.AgentsConfirmAnalysis} is false)");
         if (!settings.AgentsMay(SettingKeys.AgentsDesignReview))
-            pauses.Add(settings.DesignReviewBeforeBuild
-                ? $"a senior developer reviews each design ({SettingKeys.DesignReviewBeforeBuild}, {SettingKeys.AgentsDesignReview})"
-                : $"a senior developer reviews the design of each feature that touches the core system ({SettingKeys.AgentsDesignReview})");
-        // Agents decide the other gates as a panel of three; the panel can still send a feature to a human.
+            pauses.Add($"a senior developer reviews each design ({SettingKeys.AgentsDesignReview} is false)");
         pauses.Add("the agent panel sends a feature to a human when it changes the hosting infrastructure, adds a security risk or changes the coding structure, "
             + $"or when it fails the panel {settings.AgentsMaxReviewRounds} times in a row ({SettingKeys.AgentsMaxReviewRounds})");
 

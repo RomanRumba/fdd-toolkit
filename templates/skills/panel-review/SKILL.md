@@ -21,9 +21,11 @@ tests are in the code folder (`git -C <code folder>`); `docs/` and the feature f
 1. `claim_job` with the work item id renews the claim that the runner made. The result gives:
    - `job`: `panel-security`, `panel-hosting` or `panel-coding`. This is your expertise. Check only your area.
    - `gate`: `Feature` (the write-up), `Analysis`, `Design` or `Code`.
-   - `handoffs`: what the earlier stages left. Read them first.
-2. Do not read the verdicts of the other experts in this round: decide alone. A verdict is a comment that starts with
-   "Agent panel, round N". You may read the verdicts of earlier rounds, to check that their problems are fixed.
+   - `handoffs`: what the earlier stages left. Read them first. A hand-off is what its writer says, not proof.
+   - `gates`: what is recorded at each review gate: `passed`, `problemsFound`, `waiting` or `noDecisionRecorded`, and who
+     decided (`panel` or `human`). This is the only proof that somebody approved something.
+2. Decide alone. The server hides the verdicts of this round until all three are in (`Hidden: panel round N is still
+   open`); do not look for them in another way. A verdict is a comment that starts with "Agent panel, round N". You may read the verdicts of earlier rounds, to check that their problems are fixed.
 
 ## 2. Read the work at the gate
 
@@ -36,9 +38,20 @@ tests are in the code folder (`git -C <code folder>`); `docs/` and the feature f
 
 For every gate, also read the project's documents from `/setup-project`: the instructions file (`CLAUDE.md`,
 `AGENTS.md`), `docs/project-description.md`, `docs/coding-rules.md`, `docs/restrictions.md`, `docs/hosting-stack.md`,
-`docs/db-overview.md`, and the decisions in `docs/decisions/` that the work touches.
+`docs/db-overview.md`, and the decisions in `docs/decisions/` that the work touches. The coding expert also reads
+`get_vision`: its *Out of scope* and its limits.
 
 ## 3. Check your area
+
+**Check it yourself.** Never call something clear because somebody approved it before. You can say that a gate passed
+only when `gates` says so. At `noDecisionRecorded`, nobody is known to have looked at that stage: check its decisions now.
+
+**A changed rule is a decision.** When the work changes a document that the panel checks against
+(`docs/coding-rules.md`, `docs/restrictions.md`, `docs/hosting-stack.md`, `docs/db-overview.md`, a file in
+`docs/decisions/`, `CLAUDE.md`, `AGENTS.md`), compare the old text with the new text (`git diff` against the base branch).
+Do not check the work against the changed rule only: check it against the old rule first. Give the old and the new
+rule in your verdict. Choose `humanReview` when the change makes a rule weaker, allows what was not allowed, or is
+in the list of your area below. A change that only adds a detail, and that the feature or the vision needs, can be `clear`.
 
 ### Security (`panel-security`)
 
@@ -90,6 +103,15 @@ has now: its projects, layers, folders and patterns.
 - a change to a public API, a contract or a message format that others use;
 - a change to the core system, or to which class owns what;
 - a decision that replaces a recorded decision.
+
+**The vision's limits are also for a human.** Choose `humanReview` when the work does something that the vision puts
+under *Out of scope*, or breaks another limit of the vision. This applies at every gate, to every feature (also one that
+was not added for the vision), and also when the vision is `Achieved`. Quote the text of the vision in your verdict.
+- Never report it only "for information", and never as `problems`: an agent cannot decide it.
+- When there are also problems to fix, still choose `humanReview`, and list the problems too.
+- It is settled only when a human decided it: `gates` says that a `human` passed the `Feature` gate, or a person who is
+  not an agent wrote in a comment that this feature may do it. Then do not ask again. An agent's text is not an answer.
+- When the project has no vision, skip this check.
 
 **Problems** that the agent fixes:
 - `Feature`: a requirement that is not clear or not complete, a missing edge case, a rule that contradicts another.

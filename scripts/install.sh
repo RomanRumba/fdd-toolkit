@@ -37,7 +37,12 @@ base="https://github.com/$repository/releases/download/$tag"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 echo "Downloading FDD Toolkit $tag ($rid)"
-curl -fsSL -o "$temp/$name" "$base/$name"
+if ! curl -fsSL -o "$temp/$name" "$base/$name"; then
+  echo "Could not download $name. Nothing was installed." >&2
+  echo "The release may have no build for $rid: see https://github.com/$repository/releases/tag/$tag" >&2
+  echo "To install an earlier version, give its number: curl -fsSL https://raw.githubusercontent.com/$repository/main/scripts/install.sh | sh -s -- <version>" >&2
+  exit 1
+fi
 
 if curl -fsSL -o "$temp/SHA256SUMS" "$base/SHA256SUMS"; then
   expected=$(grep " \*\{0,1\}$name\$" "$temp/SHA256SUMS" | cut -d' ' -f1)

@@ -24,7 +24,16 @@ public sealed record ClaimedJob(
     int? DocumentVersion,
     string? DocumentContent,
     ReviewGate? Gate = null,
-    IReadOnlyList<Handoff>? Handoffs = null);
+    IReadOnlyList<Handoff>? Handoffs = null,
+    IReadOnlyList<GateDecision>? Gates = null);
+
+/// <summary>
+/// Where each review gate of the feature stands, so an expert does not assume an approval that nobody gave.
+/// DecidedBy: "panel", "human", or null when the gate waits or has no recorded decision.
+/// </summary>
+public sealed record GateDecision(ReviewGate Gate, GateState State, string? DecidedBy);
+
+public enum GateState { NoDecisionRecorded, Waiting, Passed, ProblemsFound }
 
 /// <summary>What an earlier stage left for the next one (record_handoff).</summary>
 public sealed record Handoff(string Job, string? By, DateTime At, string Text);

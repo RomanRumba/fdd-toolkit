@@ -64,6 +64,8 @@ The work item: $ARGUMENTS
   the MCP config files (`.mcp.json`, `.cursor/`, `.gemini/`, `.codex/`, `opencode.json`). Commit before you stop: changes
   that are not committed stay in the worktree, and nobody reviews them.
 - **Stay in scope.** Change only what the job needs. Do not change settings, people, roles or connections.
+- **Say that a human must act only when the work stops without them.** A feature that is in no feature set does not stop
+  anything: propose the set in the hand-off, and do not report it as waiting for a human.
 - **Write in ASD-STE100**, in comments and in everything you store.
 
 ## 3. Finish

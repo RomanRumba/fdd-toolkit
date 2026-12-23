@@ -26,11 +26,12 @@ internal sealed class SubmitFeatureHandler(FddDbContext db, ICurrentUser user, A
 
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
 
-        // A human approved the vision, and lets agents approve features: the features agents add for it need no approver.
-        var approvedByVision = feature.VisionId is { } visionId && settings.AgentsMay(SettingKeys.AgentsApproveFeature)
-            && await guard.IsAgentAsync(ct)
+        // A feature that an agent adds for the approved vision always passes the approval gate. When a human lets agents
+        // approve features, the agent panel decides it, and the agent names no approver.
+        var addedForVision = feature.VisionId is { } visionId && await guard.IsAgentAsync(ct)
             && await db.Visions.AnyAsync(v => v.Id == visionId && v.Status == VisionStatus.Approved, ct);
-        return feature.Submit(user.PersonId, command.Approvers, settings, approvedByVision);
+        return feature.Submit(user.PersonId, command.Approvers, settings,
+            approvedByVision: addedForVision && settings.AgentsMay(SettingKeys.AgentsApproveFeature), addedForVision);
     }
 
     /// <summary>Named people must hold a role in the project; roles must exist.</summary>

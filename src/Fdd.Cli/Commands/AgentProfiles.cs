@@ -87,8 +87,8 @@ internal sealed record AgentProfile(
     {
         ["claude"] = new("claude", "Claude Code", Path.Combine(".claude", "skills"), McpFormat.Claude, McpFormat.Claude,
             SessionMcp.ConfigFileArgument, null,
-            "claude -p \"{prompt}\" --mcp-config \"{mcpConfig}\" --strict-mcp-config --permission-mode acceptEdits --allowedTools \"mcp__fdd\" \"Bash(git:*)\"",
-            "/agent-work {workItemId}", Tried: false),
+            "claude -p \"{prompt}\" --mcp-config \"{mcpConfig}\" --strict-mcp-config --permission-mode acceptEdits --allowedTools \"mcp__fdd\" " + ShellRules("git"),
+            "/agent-work {workItemId}", Tried: true),
         ["codex"] = new("codex", "OpenAI Codex CLI", SharedSkills, McpFormat.Codex, McpFormat.Codex,
             SessionMcp.CommandLineOptions, null,
             "codex exec --full-auto {mcpOptions} \"{prompt}\"", SkillPrompt, Tried: false),
@@ -105,6 +105,12 @@ internal sealed record AgentProfile(
             SessionMcp.ConfigFileVariable, "OPENCODE_CONFIG",
             "opencode run \"{prompt}\"", SkillPrompt, Tried: false),
     };
+
+    /// <summary>
+    /// The rules that let a Claude Code session run a program. On Windows it uses its PowerShell tool too, and a Bash
+    /// rule does not apply there: without its own rule, a session cannot run the tests or commit.
+    /// </summary>
+    public static string ShellRules(string program) => $"\"Bash({program}:*)\" \"PowerShell({program} *)\"";
 
     public static string Names => string.Join(", ", All.Keys);
 

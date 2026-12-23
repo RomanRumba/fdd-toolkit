@@ -46,7 +46,7 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             return claimed.Error;
 
         var gate = WorkItem.IsPanelJob(job) ? item.PendingGate(settings, agentIds) : null;
-        var handoffs = await Handoffs(item.Id, ct);
+        var handoffs = await Handoffs(item.Id, forPanel: gate is not null, ct);
 
         // A bug has no feature file: its report is read with get_bug, so nothing here would be used.
         if (item.Type != Domain.WorkItems.WorkItemType.Feature)
@@ -63,19 +63,70 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             // Once the file is recorded it holds the write-up; sending it again only fills the agent's context.
             item.FeatureFilePath is null ? document?.Content : null,
             gate,
-            handoffs);
+            handoffs,
+            gate is null ? null : await Gates(item, agentIds, ct));
+    }
+
+    /// <summary>
+    /// The recorded decision at each gate, for a panel expert. The latest request at a gate counts, so a design that was
+    /// done again after its review is waiting, not passed. Agents decide only as a panel.
+    /// </summary>
+    private async Task<IReadOnlyList<GateDecision>> Gates(WorkItem item, IReadOnlySet<Guid> agentIds, CancellationToken ct)
+    {
+        GateDecision Approval(ReviewGate gate, ApprovalStage stage)
+        {
+            var requests = item.Approvals.Where(a => a.Stage == stage).ToList();
+            var latest = stage == ApprovalStage.Feature
+                ? requests.Where(a => a.Round == item.ApprovalRound).ToList()
+                : requests.OrderByDescending(a => a.CreatedAt).Take(1).ToList();
+            if (latest.Count == 0)
+                return new GateDecision(gate, GateState.NoDecisionRecorded, null);
+            var rejected = latest.FirstOrDefault(a => a.Decision == ApprovalDecision.Rejected);
+            if (rejected is null && latest.Any(a => a.Decision == ApprovalDecision.Pending))
+                return new GateDecision(gate, GateState.Waiting, null);
+            var decided = rejected ?? latest[0];
+            return new GateDecision(gate, rejected is null ? GateState.Passed : GateState.ProblemsFound,
+                decided.DecidedById is { } by && agentIds.Contains(by) ? "panel" : "human");
+        }
+
+        // A human's confirmation of an analysis leaves no record of its own; a panel's round does.
+        async Task<GateDecision> Analysis()
+        {
+            if (item.AnalysisAwaitingConfirmation)
+                return new GateDecision(ReviewGate.Analysis, GateState.Waiting, null);
+            var round = await db.PanelVerdicts.AsNoTracking()
+                .Where(v => v.WorkItemId == item.Id && v.Gate == ReviewGate.Analysis)
+                .OrderByDescending(v => v.Round).Take(WorkItem.Experts.Count).ToListAsync(ct);
+            var passed = round.Count == WorkItem.Experts.Count
+                && round.All(v => v.Round == round[0].Round && v.Outcome == PanelOutcome.Clear && v.CreatedAt >= item.AnalyzedAt);
+            return passed
+                ? new GateDecision(ReviewGate.Analysis, GateState.Passed, "panel")
+                : new GateDecision(ReviewGate.Analysis, GateState.NoDecisionRecorded, null);
+        }
+
+        return
+        [
+            Approval(ReviewGate.Feature, ApprovalStage.Feature),
+            await Analysis(),
+            Approval(ReviewGate.Design, ApprovalStage.DesignReview),
+            Approval(ReviewGate.Code, ApprovalStage.CodeReview),
+        ];
     }
 
     private const int MaxHandoffs = 8;
 
-    /// <summary>What the earlier stages left for this one, oldest first: the newest few.</summary>
-    private async Task<IReadOnlyList<Handoff>> Handoffs(Guid workItemId, CancellationToken ct)
+    /// <summary>
+    /// What the earlier stages left for this one, oldest first: the newest few. A panel expert does not get what other
+    /// experts wrote, because each one decides alone.
+    /// </summary>
+    private async Task<IReadOnlyList<Handoff>> Handoffs(Guid workItemId, bool forPanel, CancellationToken ct)
     {
         var newest = await (
                 from c in db.WorkItemComments.AsNoTracking()
                 join p in db.People.AsNoTracking() on c.AuthorId equals p.Id into authors
                 from p in authors.DefaultIfEmpty()
                 where c.WorkItemId == workItemId && c.Source == CommentSource.Handoff
+                    && (!forPanel || c.Stage == null || !c.Stage.StartsWith(WorkItem.PanelJobPrefix))
                 orderby c.CreatedAt descending
                 select new Handoff(c.Stage ?? "", p == null ? null : p.Name, c.CreatedAt, c.Body))
             .Take(MaxHandoffs)

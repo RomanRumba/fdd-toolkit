@@ -119,19 +119,23 @@ each one. Call `approve_vision` only when the user says so in clear words.
 
 - `blockers`: settings that agents need. Name each one and what it allows, and change it with `change_setting` only
   when the user says yes.
-- `pauses`: steps where the loop waits for a human. Ask if that is what the user wants. In a team, with
-  `agents.approve-feature` on, the approval of the vision also approves the features agents add for it.
+- `pauses`: steps where the loop waits for a human. Each feature of the vision passes every review gate, in every preset:
+  the feature approval, the analysis, the design and the code. The agent panel decides a gate only when its setting is on:
+  `agents.approve-feature`, `agents.confirm-analysis`, `agents.design-review` and `agents.code-review`.
+  `agents.clarify-feature` lets an agent change a feature that the panel rejects. The first, the second and the last are
+  off by default. Ask one time: "Must the agent panel decide these gates, so the loop does not wait for you?" Name each
+  setting that you would turn on, and change them only when the user says yes.
 
 Then the user starts the loop in a terminal, in the project folder, with the project's own build and test command:
 
 ```powershell
 fdd agent add --name "Agent One" --roles developer,senior-developer
-fdd agent add --name "Agent Two" --roles developer,senior-developer
 fdd agent loop --verify "dotnet test"
 ```
 
 One agent is enough: the agent panel reviews each gate in fresh sessions. Each session uses the tokens of the user's AI plan, so name
-the limits: `--max-sessions` (default 50; one feature takes about five) and `--hours` (default 8).
+the limits: `--max-sessions` (default 50; one feature takes about sixteen: four stages
+and four panels of three) and `--hours` (default 8).
 
 The code goes to the branch `fdd/vis-<id>`. The loop never changes the main branch. When the vision is achieved, the
 user tests that branch and merges it.

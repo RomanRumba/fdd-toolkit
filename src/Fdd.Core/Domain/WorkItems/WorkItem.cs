@@ -231,7 +231,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// an approved vision (<paramref name="approvedByVision"/>), when the project lets agents approve features: when the
     /// project wants approvals, the agent panel approves it for the stakeholders; else it is accepted at once.
     /// </summary>
-    public Result Submit(Guid by, IReadOnlyList<ApproverRef> approvers, ProjectSettings settings, bool approvedByVision = false)
+    public Result Submit(Guid by, IReadOnlyList<ApproverRef> approvers, ProjectSettings settings, bool approvedByVision = false, bool addedForVision = false)
     {
         if (Type != WorkItemType.Feature)
             return Error.Conflict("Only features go through approval. Bug fixes do not need approval.");
@@ -252,8 +252,9 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
 
         foreach (var approver in approvers)
             _approvals.Add(new WorkItemApproval(Id, ApprovalStage.Feature, ApprovalRound, approver.PersonId, approver.RoleId));
-        // A feature for an approved vision, in a project that wants approvals: the agent panel approves it for the stakeholders.
-        if (approvedByVision && approvers.Count == 0 && settings.MinimumApprovals > 0)
+        // A feature that an agent added for the vision always passes the approval gate, also when the project wants no
+        // approvals: the agent panel decides for the stakeholders, or a human when agents may not approve features.
+        if (addedForVision && approvers.Count == 0)
         {
             var stakeholders = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.Stakeholder).Id;
             _approvals.Add(new WorkItemApproval(Id, ApprovalStage.Feature, ApprovalRound, personId: null, roleId: stakeholders));
@@ -594,9 +595,9 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// <summary>
     /// Records the result of /design: the developer's approach and the ordered task list for /build, replacing any
     /// earlier design. Moves the feature into design. When the project reviews designs before build, or the feature
-    /// touches the core system, a senior developer is asked to review it. Needs approvals and tasks loaded.
+    /// touches the core system, or an agent designed it for the vision, a review is asked for. Needs approvals and tasks loaded.
     /// </summary>
-    public Result<DesignOutcome> SaveDesign(Guid by, string approach, IReadOnlyList<string> tasks, ProjectSettings settings, DateTime now)
+    public Result<DesignOutcome> SaveDesign(Guid by, string approach, IReadOnlyList<string> tasks, ProjectSettings settings, DateTime now, bool byAgent = false)
     {
         if (Type != WorkItemType.Feature)
             return Error.Conflict("Only features are designed this way.");
@@ -628,7 +629,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         DesignedAt = now;
         ClearClaim();
 
-        var reviewRequired = DesignReviewRequired(settings);
+        var reviewRequired = settings.DesignReviewBeforeBuild || TouchesCoreSystem || (byAgent && VisionId is not null);
         if (reviewRequired)
         {
             var seniorRole = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.SeniorDeveloper).Id;
@@ -638,8 +639,12 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         return new DesignOutcome(Status, tasks.Count, reviewRequired);
     }
 
-    /// <summary>The project reviews every design, and a design touching the core system is always reviewed.</summary>
-    public bool DesignReviewRequired(ProjectSettings settings) => settings.DesignReviewBeforeBuild || TouchesCoreSystem;
+    /// <summary>
+    /// The project reviews every design, and a design touching the core system is always reviewed. A design that an agent
+    /// made for the vision is too: its review was requested when it was saved. Needs approvals loaded.
+    /// </summary>
+    public bool DesignReviewRequired(ProjectSettings settings) =>
+        settings.DesignReviewBeforeBuild || TouchesCoreSystem || (VisionId is not null && DesignedAt is not null && LatestDesignReview() is not null);
 
     /// <summary>Where the latest design stands. Needs approvals loaded.</summary>
     public DesignState DesignState(ProjectSettings settings)
@@ -1122,7 +1127,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// assessment. When the project wants analysis results confirmed, the feature waits for a developer; otherwise
     /// it is analyzed at once. The proposed schema changes themselves are recorded by the caller.
     /// </summary>
-    public Result<AnalysisOutcome> SaveAnalysis(Guid by, AnalysisInput input, ProjectSettings settings, DateTime now)
+    public Result<AnalysisOutcome> SaveAnalysis(Guid by, AnalysisInput input, ProjectSettings settings, DateTime now, bool byAgent = false)
     {
         if (Type != WorkItemType.Feature)
             return Error.Conflict("Only features are analyzed this way.");
@@ -1176,8 +1181,8 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         ClearClaim();
 
         // An unsure core estimate is decided by a developer as part of the confirmation, even when the project does
-        // not ask to confirm analyses: one step, not two.
-        if (settings.ConfirmAnalysisResults || CoreNeedsConfirmation)
+        // not ask to confirm analyses: one step, not two. An agent's work for the vision passes every gate.
+        if (settings.ConfirmAnalysisResults || CoreNeedsConfirmation || (byAgent && VisionId is not null))
         {
             AnalysisAwaitingConfirmation = true;
             return new AnalysisOutcome(Status, SchemaImpact.Value, core, AwaitingConfirmation: true);
