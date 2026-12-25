@@ -1,4 +1,5 @@
 using System.Globalization;
+using Fdd.Core.Domain.WorkItems;
 using static Fdd.Core.Settings.SettingKeys;
 
 namespace Fdd.Core.Settings;
@@ -44,6 +45,9 @@ public sealed class ProjectSettings
     public bool AgentsMay(string agentStepKey) => Bool(agentStepKey);
 
     public int AgentsMaxReviewRounds => Int(SettingKeys.AgentsMaxReviewRounds);
+
+    /// <summary>The experts of the agent panel at a review gate, in the order they are asked.</summary>
+    public IReadOnlyList<string> ExpertsAt(ReviewGate gate) => PanelExperts.Parse(_values[ExpertsOfGate[gate]]);
 
     private bool Bool(string key) => _values[key] == "true";
 

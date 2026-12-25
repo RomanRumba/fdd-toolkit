@@ -1,7 +1,7 @@
 ---
 name: setup-project
-description: Walks a developer through setting up the FDD Toolkit for a project after fdd init - the project description, then the architecture and coding rules (an interview for a new project, a scan of the code for an existing one, with online research when the developer is not sure), the database overview, restrictions and hosting stack, then the domain model, people, rules and connections, and for a new project a walking skeleton. Use when someone runs /setup-project, has just run fdd init, starts on a project whose setup documents are still templates, or wants to update a setup document.
-argument-hint: <a document to update, or nothing for the whole setup>
+description: Walks a developer through setting up the FDD Toolkit for a project after fdd init - the project description, then the architecture and coding rules (an interview for a new project, a scan of the code for an existing one, and always a check against current best practices with suggested improvements), the database overview, restrictions and hosting stack, then the domain model, people, rules and connections, and for a new project a walking skeleton. Use when someone runs /setup-project, has just run fdd init, starts on a project whose setup documents are still templates, wants to update a setup document, or wants the project checked against best practices.
+argument-hint: <a document to update, best-practices, or nothing for the whole setup>
 ---
 
 # /setup-project
@@ -41,16 +41,33 @@ For each document:
 5. Keep it short. When a document grows past about two pages, keep a `## Summary` of the essentials at the top:
    /analyze and /design read long documents from their summary.
 
-## When the developer is not sure: research
+## Always check best practices
 
-When the developer does not know which option to take, or asks what is usual, search online for the current
-practice for **this** kind of system (from the project description) and **this** stack. Then:
+Do this in every setup, for a new and for an existing project, also when the developer does not ask and is sure of the
+answers. Do it for the architecture and the coding rules, and also for the database, the security part of the restrictions
+and the hosting. The developer must hear about a good practice that they did not think of.
 
-- Prefer official documentation and well-known maintainers' guidance over blog posts. Give the date of each
-  source, and leave out advice that is old for the stack's current version.
-- Show two or three options in a short table: what each is, what it is good for, what it costs, and when it is a
-  bad fit. Say which one you recommend for this project, and why, in one or two lines.
-- The developer decides. Never pick for them. Do not copy long passages from a source; summarize and link it.
+1. **Search online** for the current practice for **this** kind of system (from the project description) and **this** stack
+   and version. Prefer official documentation and well-known maintainers' guidance over blog posts. Give the date of each
+   source, and leave out advice that is old for the stack's current version. Search with general words only: never put the
+   project's name, its people, its data or its code in a search. When you cannot search, say so, and mark each suggestion
+   as your own knowledge, not checked.
+2. **Compare** it with what the project does (existing) or with what the developer chose (new).
+3. **Suggest improvements** in a short numbered table, the most useful first and at most ten for one document: what the
+   project does now, what you suggest, why it matters for this project, what it costs, whether a tool can check it, and the
+   source. Suggest only what fits the size of the project. When the project already does it well, say so; do not
+   make up suggestions.
+4. **The developer decides**, by number: yes, no, or later. Never pick for them.
+   - Yes: it becomes a rule in the document.
+   - No: write it with the reason under "Practices not used" in `coding-rules.md`, so that no later check suggests it again.
+   - Later: keep it for the list at the end of the setup.
+
+When a choice has more than one good answer, or the developer is not sure, show two or three options in a short table: what
+each is, what it is good for, what it costs, and when it is a bad fit. Say which one you recommend for this project, and why,
+in one or two lines. Do not copy long passages from a source; summarize and link it.
+
+`/setup-project best-practices` does only this check, for a project that is already set up. Read "Practices not used" and
+`docs/decisions/` first, and do not suggest again what they refuse, unless the reason is no longer true.
 
 ## The documents
 
@@ -77,8 +94,8 @@ it to the list there.
 
 ### A new project: interview
 
-Go through these topics, one at a time. For each, propose what fits the project description and the stack, and use
-the research rules above when the developer is not sure:
+Go through these topics, one at a time. For each, check the best practices as above, and propose what fits the project
+description and the stack:
 
 1. **Structure**: vertical slices, clean architecture, modular monolith, layered, or other; where a new feature
    goes; what one part may use from another.
@@ -89,7 +106,10 @@ the research rules above when the developer is not sure:
 5. **Configuration and secrets**: settings per environment; how secrets stay out of the repo.
 6. **Style and tools**: naming and formatting, and the tools that enforce them.
 7. **Tests**: what must be tested at which level, and what must pass before a commit.
-8. **Enforced by tools**: propose tool checks for the rules above where the stack has them (`.editorconfig`,
+8. **Dependencies**: when a new library is allowed, who agrees to it, and how versions are updated.
+9. **Performance and simultaneous requests**: how two users who change the same data are handled, and what every query
+   and request must respect (paging, timeouts).
+10. **Enforced by tools**: propose tool checks for the rules above where the stack has them (`.editorconfig`,
    analyzers or lint rules, architecture tests such as NetArchTest or ArchUnit). Write down the rule now; the
    walking skeleton adds the checks.
 
@@ -104,6 +124,15 @@ how tests are set up, which analyzers, linters and formatters are configured, an
 - Where the code does the same thing in two ways, show both with paths, and ask which one is the rule for new code.
 - Where a topic has no answer in the code, say so and interview for it as for a new project.
 - Do not change any code during the scan. Write decision records only for choices the developer confirms.
+
+Then check the best practices as above, against the rules that you found:
+
+- Suggest improvements to the rules, and also the **tool checks** that are missing for the rules the project already has
+  (`.editorconfig`, analyzers or lint rules, architecture tests).
+- An accepted improvement is a rule for **new and changed code**. Write that in the rule when the old code does not follow
+  it yet, so that nobody rewrites the old code as a side effect of a feature.
+- Under "Enforced by tools", give only commands that work now. Tool checks and changes to old code that the developer accepted
+  are work of their own: keep them for the list at the end.
 
 ## The rest of the setup
 
@@ -120,7 +149,8 @@ how tests are set up, which analyzers, linters and formatters are configured, an
    of its own, such as builder-1@agents.local, and the roles it needs). Then go through the `agents.*` settings
    with the developer: which steps agents may do. Adding features (`agents.add-feature`), approving them
    (`agents.approve-feature`) and confirming completion (`agents.complete-feature`) are off by default: turn each on
-   only when the developer says so.
+   only when the developer says so. The experts that check the agents' work have good defaults; **/experts** changes them
+   and adds the project's own.
 9. **Connections**: for an issue tracker, follow the **external-system** skill; for notifications, the
    **notifications** skill. Secrets are only ever entered in a terminal with `fdd connection add`, never in this
    conversation.
@@ -138,7 +168,11 @@ Give a short list of what was set up, what was skipped, and the next step:
   checks from "Enforced by tools", the tests, and CI. Offer to start it with `/new-feature` and that description, so
   it goes through design, build and review like any other feature. Every later feature then starts on a base that
   works.
-- **An existing project**: `/new-feature` for the first piece of work.
+- **An existing project**: `/new-feature` for the first piece of work. When the developer accepted tool checks, offer them as
+  the first feature: later features are then checked by them. The feature adds the commands to "Enforced by tools".
+
+List the improvements that the developer accepted but that need work, and those for later. Offer to create a feature for
+each with `/new-feature`; the developer chooses which.
 
 When a setup document is still the template, say which one, and that /design, /build and /review cannot check
 against it until it is filled in.

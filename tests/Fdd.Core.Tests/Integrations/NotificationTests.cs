@@ -45,6 +45,7 @@ public sealed class NotificationTests : IAsyncLifetime
           "code-reviewed":"{by} reviewed \"{title}\".",
           "agent-work-ready":"An agent built \"{title}\". Confirm it.",
           "agent-escalated":"Agents failed \"{title}\".",
+          "feature-completed":"\"{title}\" is done.",
           "human-review-needed":"Decide the {gate} of \"{title}\": {reason}"
         }}
         """;
@@ -311,6 +312,41 @@ public sealed class NotificationTests : IAsyncLifetime
 
         const string text = "Decide the design review of \"Print a receipt\": It needs a new queue.";
         Assert.Equal([("U-CHRIS", text), ("U-PAT", text)], _channel.Sent.Order());
+    }
+
+    [Fact]
+    public async Task A_completed_feature_tells_its_author_or_the_human_project_owners_when_an_agent_wrote_it()
+    {
+        var agent = await _host.AddAgent("Loop Agent", BuiltInRoles.Developer, BuiltInRoles.ProjectOwner);
+        var humans = await Submitted("Apply a discount to an order", ApproverRef.Person(_approver));
+        var agents = await Submitted("Print a receipt", ApproverRef.Person(_approver));
+        await _host.Db(db => db.WorkItems.Where(w => w.Id == agents).ExecuteUpdateAsync(s => s.SetProperty(w => w.AuthorId, agent), Ct));
+        _channel.Sent.Clear();
+
+        await Completed(humans, by: agent);
+        Assert.Equal([("U-SAM", "\"Apply a discount to an order\" is done.")], _channel.Sent);
+        _channel.Sent.Clear();
+
+        await Completed(agents, by: agent);
+        Assert.Equal([("U-PAT", "\"Print a receipt\" is done.")], _channel.Sent);
+        _channel.Sent.Clear();
+
+        await Completed(agents, by: _owner); // nobody is told about their own action
+        Assert.Empty(_channel.Sent);
+    }
+
+    /// <summary>The completion of a feature as the domain raises it, sent through the outbox.</summary>
+    private async Task Completed(Guid id, Guid by)
+    {
+        await _host.Db(async db =>
+        {
+            db.OutboxMessages.Add(new OutboxMessage(_host.ProjectId, "StatusChanged", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                workItemId = id, projectId = _host.ProjectId, from = "InReview", to = "Completed", changedById = by,
+            })));
+            await db.SaveChangesAsync(Ct);
+        });
+        await Sync();
     }
 
     /// <summary>A code review event as the domain raises it, sent through the outbox.</summary>

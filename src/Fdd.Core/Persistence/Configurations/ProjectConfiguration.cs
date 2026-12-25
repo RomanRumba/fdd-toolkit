@@ -27,6 +27,19 @@ internal sealed class SettingConfiguration : EntityConfiguration<Setting>
     }
 }
 
+internal sealed class ProjectExpertConfiguration : EntityConfiguration<ProjectExpert>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<ProjectExpert> b)
+    {
+        b.ToTable("PanelExperts");
+        b.Property(e => e.Name).HasMaxLength(40).IsRequired();
+        b.Property(e => e.Instructions).HasMaxLength(ProjectExpert.InstructionsLength).IsRequired();
+        b.HasOne<Project>().WithMany().HasForeignKey(e => e.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Person>().WithMany().HasForeignKey(e => e.ChangedById).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ProjectId, e.Name }).IsUnique();
+    }
+}
+
 internal sealed class SettingHistoryConfiguration : EntityConfiguration<SettingHistory>
 {
     protected override void ConfigureEntity(EntityTypeBuilder<SettingHistory> b)

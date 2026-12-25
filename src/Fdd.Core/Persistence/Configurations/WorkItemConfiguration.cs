@@ -20,6 +20,8 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.Property(w => w.FeatureFilePath).HasMaxLength(Lengths.Path);
         b.Property(w => w.DeliveredIn).HasMaxLength(WorkItem.DeliveredInLength);
         b.Property(w => w.PanelSubject).HasMaxLength(40);
+        b.Property(w => w.PanelRoundExperts).HasMaxLength(PanelExperts.ListLength).IsRequired();
+        b.Property(w => w.PanelDone).HasMaxLength(PanelExperts.ListLength).IsRequired();
 
         b.HasOne<Project>().WithMany().HasForeignKey(w => w.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Person>().WithMany().HasForeignKey(w => w.AuthorId).OnDelete(DeleteBehavior.Restrict);
@@ -158,6 +160,7 @@ internal sealed class PanelVerdictConfiguration : EntityConfiguration<PanelVerdi
     protected override void ConfigureEntity(EntityTypeBuilder<PanelVerdict> b)
     {
         b.ToTable("PanelVerdicts");
+        b.Property(v => v.Expert).HasMaxLength(40).IsRequired();
         b.Property(v => v.Reason).HasMaxLength(PanelVerdict.ReasonLength).IsRequired();
         b.HasOne<Person>().WithMany().HasForeignKey(v => v.ReviewerId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(v => new { v.WorkItemId, v.Round, v.Expert }).IsUnique();

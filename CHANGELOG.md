@@ -10,11 +10,43 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.21.0
+
+Last migration: `PanelExperts`. A downgrade to 0.20.0 deletes the project's own experts and the verdicts of experts other
+than security, hosting and coding. A panel round that is open starts again.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.21.0, then run
+`fdd update` in each project.
+
+The loop has run with Claude Code on a second small project: six features from an approved vision to tested code. In
+the last three, which used the new order, the tests came before the code. The one expert sent two designs back, and agents
+corrected both. Not tested with a real agent: a project's own expert, the best-practice check of `/setup-project`, and the
+stop after `agents.max-review-rounds` failed rounds.
+
+### Added
+- **Choose the experts of the agent panel, and add your own**, with `/experts`. The settings `agents.experts.feature`,
+  `.analysis`, `.design` and `.code` name 1 to 6 experts for each review gate. A project's own expert, for example for
+  performance, has instructions that only humans write (`list_panel_experts`, `set_panel_expert`, `remove_panel_expert`).
+
+### Changed
+- `/setup-project` always checks the project against current best practices for its stack and suggests improvements, also
+  the tool checks that are missing. Before, it searched only when the developer was not sure. `/setup-project best-practices`
+  does only this check. `docs/coding-rules.md` has new sections for dependencies, for performance and simultaneous
+  requests, and for practices that the team decided against. Documents that a project already has do not change.
+- `/build` and `/fix-bug` now work in this order: write the tests, write the code until they pass, check the change against
+  `docs/coding-rules.md` and `docs/restrictions.md`, refactor what does not follow them, and run the tests and the check
+  again. `/build` checks the whole feature once more before the review. `/design` puts the tests in the task of their code,
+  also the tests for simultaneous requests.
+- One expert, `general`, now checks security, hosting and coding in one session at the feature, analysis and design gates.
+  The code still gets three experts. A feature needs 10 agent sessions and not 16. After a round with problems, the three
+  experts check the corrected work. For three experts at every gate, as before, set each `agents.experts.*` setting to
+  `security,hosting,coding`.
 
 ### Fixed
 - `fdd downgrade`, and `fdd update` when it cannot find `fdd-mcp`, told you to install the tools from NuGet. They are not
   there, so the command failed. Both now show the install script, with the version for a downgrade.
+- When a feature that an agent wrote was completed, nobody got the notification `feature-completed`, because it goes to the
+  author. The human project owners get it now.
 
 ## 0.20.0
 

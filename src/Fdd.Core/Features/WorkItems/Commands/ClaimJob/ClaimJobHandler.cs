@@ -64,8 +64,14 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             item.FeatureFilePath is null ? document?.Content : null,
             gate,
             handoffs,
-            gate is null ? null : await Gates(item, agentIds, ct));
+            gate is null ? null : await Gates(item, agentIds, ct),
+            gate is null ? null : await ExpertInstructions(WorkItem.ExpertOfJob(job)!, ct));
     }
+
+    private async Task<string?> ExpertInstructions(string expert, CancellationToken ct) =>
+        PanelExperts.BuiltIn.Contains(expert) ? null
+            : await db.ProjectExperts.AsNoTracking().Where(e => e.ProjectId == user.ProjectId && e.Name == expert)
+                .Select(e => e.Instructions).SingleOrDefaultAsync(ct);
 
     /// <summary>
     /// The recorded decision at each gate, for a panel expert. The latest request at a gate counts, so a design that was
@@ -96,9 +102,10 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
                 return new GateDecision(ReviewGate.Analysis, GateState.Waiting, null);
             var round = await db.PanelVerdicts.AsNoTracking()
                 .Where(v => v.WorkItemId == item.Id && v.Gate == ReviewGate.Analysis)
-                .OrderByDescending(v => v.Round).Take(WorkItem.Experts.Count).ToListAsync(ct);
-            var passed = round.Count == WorkItem.Experts.Count
-                && round.All(v => v.Round == round[0].Round && v.Outcome == PanelOutcome.Clear && v.CreatedAt >= item.AnalyzedAt);
+                .ToListAsync(ct);
+            round.RemoveAll(v => v.Round != round.Max(r => r.Round));
+            var passed = round.Count > 0 && round.Count == round[0].RoundSize
+                && round.All(v => v.Outcome == PanelOutcome.Clear && v.CreatedAt >= item.AnalyzedAt);
             return passed
                 ? new GateDecision(ReviewGate.Analysis, GateState.Passed, "panel")
                 : new GateDecision(ReviewGate.Analysis, GateState.NoDecisionRecorded, null);

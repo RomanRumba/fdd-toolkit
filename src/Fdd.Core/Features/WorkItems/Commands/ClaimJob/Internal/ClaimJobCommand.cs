@@ -15,6 +15,9 @@ namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 [RequiresRole(BuiltInRoles.Developer, BuiltInRoles.SeniorDeveloper)]
 public sealed record ClaimJobCommand(Guid WorkItemId, string? Job = null) : ICommand<Result<ClaimedJob>>;
 
+/// <summary>
+/// ExpertInstructions: for a panel job of an expert that the project added, what it checks. Null for a built-in expert.
+/// </summary>
 public sealed record ClaimedJob(
     Guid WorkItemId,
     string Job,
@@ -25,7 +28,8 @@ public sealed record ClaimedJob(
     string? DocumentContent,
     ReviewGate? Gate = null,
     IReadOnlyList<Handoff>? Handoffs = null,
-    IReadOnlyList<GateDecision>? Gates = null);
+    IReadOnlyList<GateDecision>? Gates = null,
+    string? ExpertInstructions = null);
 
 /// <summary>
 /// Where each review gate of the feature stands, so an expert does not assume an approval that nobody gave.

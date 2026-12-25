@@ -59,8 +59,13 @@ Add a `## Design` section to the feature file, after *Analysis*:
 - **Risks**: what could go wrong and how it is contained.
 - **Testing**: how the feature will be tested, at which levels.
 
-Then the **task list**: ordered, each task a small step a developer could check off, ending with tests. These
-become the steps /build works through.
+Then the **task list**: ordered, each task a small step a developer could check off. A task that
+adds or changes behaviour contains its own tests, because /build writes them before the code: "Add the list of late
+rentals, with its tests", and never one task for the code and a later one for its tests. This includes the tests for
+simultaneous requests, lost races and limits: do not collect them in a task of their own at the end. Put each one in the
+task whose code makes it pass, so that it fails before that code exists. When two tasks touch the same case, that is the
+later one of the two. Before you record the design, read the list once for only this. The tasks become the steps
+/build works through.
 
 Show the developer the design and the tasks; change them until they agree.
 

@@ -161,7 +161,8 @@ model, the people, the rules and the connections.
   tests.
 - On an **existing project**, it reads the code and shows the rules that it finds, each with example paths. When the
   code does one thing in two ways, it asks which way is the rule.
-- When you are not sure, it searches online for current practice and shows options with their sources. You decide.
+- On both, it always searches online for the current best practices for your stack, compares them with your project, and
+  suggests improvements with their sources. You decide on each one. `/setup-project best-practices` does this check again later.
 - Important choices become decision records in `docs/decisions/`. `/design`, `/build` and `/review` read them.
 
 **5. Start your first feature** with `/new-feature <your idea>`. On a new project, start with the walking skeleton.
@@ -345,7 +346,7 @@ attachments, backups and upgrades.
 | Describe the finished app, so agents build towards it | `/vision` | project owner |
 | Put the analyzed features in order; give each set a chief programmer and a month | `/plan` | project owner, stakeholders |
 | Design it as tasks | `/design` | developer, reviewed by a senior developer |
-| Build it, task by task | `/build` | developer |
+| Build it, task by task: tests, code, guideline check, refactor | `/build` | developer |
 | Review the code | `/review` | another developer |
 | Report a bug, and fix it | `/new-bug`, `/fix-bug` | anyone, developer |
 | Change a completed feature | `/reopen-feature` | anyone |
@@ -374,7 +375,7 @@ feature set, with its percentage and whether it is late. As in FDD, the report c
 features waiting for approval are shown apart, as proposed.
 
 The setup and helper skills: `/setup-project`, `/model`, `/import-domain-model`, `/sync-code`, `/external-system` (Azure DevOps, GitHub Issues, Jira),
-`/notifications` (Slack), `/attach-file`, `/export-feature`, plus `grill-me`, `owner-agent`, `definition-of-done`
+`/notifications` (Slack), `/experts` (who checks the agents' work), `/attach-file`, `/export-feature`, plus `grill-me`, `owner-agent`, `definition-of-done`
 and `panel-review` (one expert of the agent panel), which other skills follow.
 
 How strict the process is comes from the project's settings, set by a preset (`solo`, `small-team`, `company`) and
@@ -426,7 +427,8 @@ To see the agents: `session_start` shows humans what the agents work on now (`ag
 (used by `/progress`) lists each agent's claims and its status changes of the last days, the work that waits for a
 human to confirm completion, and the escalated builds. With a notification channel, the events `agent-work-ready` and
 `agent-escalated` tell the human developers, and `human-review-needed` tells the senior developers and project owners.
-An agent has no inbox, so it is never notified.
+An agent has no inbox, so it is never notified: when a feature that an agent wrote is completed, `feature-completed`
+tells the human project owners.
 
 #### Full agentic work: hand-offs and the agent panel
 
@@ -438,13 +440,29 @@ Two rules keep agents that work alone honest:
    made, where the work is, what is open, and what the next stage must check. The server refuses to end the stage
    without one. The next agent gets the hand-offs with its claim.
 2. **No agent decides a review gate alone.** At a feature approval, an analysis confirmation, a design review and a
-   code review, three fresh agents check the work, each in its own session: one for **security**, one that knows how
-   the system is **hosted**, and one that follows the project's **coding** setup (`/panel-review`). Then:
-   - all three clear: the work goes on;
+   code review, a panel of fresh agents checks the work, each expert in its own session (`/panel-review`). Then:
+   - all experts clear: the work goes on;
    - problems that an agent can fix: the work goes back to the agent that did it, and a new panel checks it again;
    - a change to the hosting infrastructure, a new security risk or a decision that changes the coding structure, or
      `agents.max-review-rounds` (default 3) rounds in a row with problems: a human decides. `session_start` shows it to
      the senior developers and project owners (`humanReviewNeeded`), and `human-review-needed` tells them.
+
+You choose the experts of each gate with `/experts`:
+
+| Gate | Setting | Default |
+|---|---|---|
+| Feature approval | `agents.experts.feature` | `general` |
+| Analysis confirmation | `agents.experts.analysis` | `general` |
+| Design review | `agents.experts.design` | `general` |
+| Code review | `agents.experts.code` | `security,hosting,coding` |
+
+`security` looks for new risks, `hosting` knows how the system is hosted, `coding` follows the project's coding setup, and
+`general` checks these three areas in one session. After a round with problems, the three take the place of `general`, so
+the corrected work gets the full check. A gate has 1 to 6 experts, and each one is an agent session for each feature.
+
+Add your own expert in words: `/experts add an expert that checks performance, for design and code`. The agent asks what
+it checks, what an agent can fix and when a human must decide, and saves it in the database (`set_panel_expert`). Only
+a project owner, an admin or the CEO can do this, never an agent, so an agent cannot make its own check weaker.
 
 A gate is a panel's only when its `agents.*` setting is on; else a human decides it, as before. Humans still decide
 gates alone. One agent identity can sit on the panel, because each expert is a new session; the verdicts and the
@@ -539,8 +557,9 @@ else the loop waits for a human there. `/vision` asks you for them. The panel ca
 On a team server, give one token for each agent: `--token-file one.txt,two.txt`, or `FDD_AGENT_TOKEN` with commas.
 Run the loop on one machine: the vision's branch is in that clone, and the loop never pushes it.
 
-Each session uses your AI plan. One feature takes about sixteen sessions: four stages and four panels of three. The
-loop has run with Claude Code on one small project only: start with a small vision and a low `--max-sessions`, and
+Each session uses your AI plan. One feature takes about ten sessions: four stages, one expert at each of the first
+three gates and three for the code. Work that a panel sends back takes about four more. The loop has run with Claude Code
+on two small projects only: start with a small vision and a low `--max-sessions`, and
 read the logs in `<repository>.agents/logs/`. Agents run with your user's rights, and `--verify` runs code that agents
 wrote: use a machine or a container where that is acceptable.
 
@@ -554,7 +573,7 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 
 | Agent | `--agent` | Skills | MCP config | Headless run (`fdd agent run --with`) | Tried in a real run |
 |---|---|---|---|---|---|
-| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Yes. Headless: one small project, on Windows, in local mode |
+| Claude Code | `claude` | `.claude/skills/` | `.mcp.json` | `claude -p`, with `--mcp-config` | Yes. Headless: two small projects, on Windows, in local mode |
 | OpenAI Codex CLI | `codex` | `.agents/skills/` | `.codex/config.toml` | `codex exec`, with `-c mcp_servers.fdd...` | Not yet |
 | Gemini CLI | `gemini` | `.agents/skills/` | `.gemini/settings.json` | `gemini -p`, config from `GEMINI_CLI_SYSTEM_SETTINGS_PATH` | Not yet |
 | GitHub Copilot CLI | `copilot` | `.agents/skills/` | `.mcp.json` | `copilot -p`, with `--additional-mcp-config` | Not yet |
@@ -563,7 +582,7 @@ its own folder and the fdd server in its own config file. `.mcp.json` stays the 
 
 "Not yet" means that FDD writes the files and commands from the agent's documentation, and the tests check them, but
 nobody has done a real run with that agent. Claude Code has done real jobs with `fdd agent run` and `fdd agent loop`, but
-only on one small project, on Windows and in local mode; not yet against a team server. If a run fails, `--command` changes the command line, and an issue on
+only on two small projects, on Windows and in local mode; not yet against a team server. If a run fails, `--command` changes the command line, and an issue on
 GitHub helps us fix the profile.
 
 Notes:

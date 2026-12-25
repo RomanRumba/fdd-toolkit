@@ -33,6 +33,7 @@ public sealed class FddDbContext(DbContextOptions<FddDbContext> options, TimePro
     public DbSet<WorkItemClass> WorkItemClasses => Set<WorkItemClass>();
     public DbSet<WorkItemApproval> WorkItemApprovals => Set<WorkItemApproval>();
     public DbSet<WorkItemComment> WorkItemComments => Set<WorkItemComment>();
+    public DbSet<ProjectExpert> ProjectExperts => Set<ProjectExpert>();
     public DbSet<PanelVerdict> PanelVerdicts => Set<PanelVerdict>();
     public DbSet<WorkItemStatusHistory> WorkItemStatusHistory => Set<WorkItemStatusHistory>();
     public DbSet<WorkItemRequirement> WorkItemRequirements => Set<WorkItemRequirement>();

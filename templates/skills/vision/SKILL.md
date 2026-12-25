@@ -126,6 +126,9 @@ each one. Call `approve_vision` only when the user says so in clear words.
   off by default. Ask one time: "Must the agent panel decide these gates, so the loop does not wait for you?" Name each
   setting that you would turn on, and change them only when the user says yes.
 
+Say also which experts check each gate (`list_panel_experts`) and that each one is an agent session for each feature. To
+change them, or to add an expert of the project's own, the user runs **/experts**.
+
 Then the user starts the loop in a terminal, in the project folder, with the project's own build and test command:
 
 ```powershell

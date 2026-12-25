@@ -41,13 +41,30 @@ In order, one at a time. For large features, stop after a few tasks and let the 
 For each task:
 
 1. Mark it in progress (`update_task`).
-2. Write the code. Check it against `coding-rules.md` and `restrictions.md`; on a conflict, **stop and ask the
-   developer**.
-3. Write and run the tests for it. Report what ran and the result honestly; never claim tests passed without
-   running them.
-4. Commit with the ref in the message, e.g. `FDD-1a2b3c4d: Store the total on Order`. Stage only the files of this
+2. **Tests first.** Write the tests for the behaviour the task adds or changes, and run them, **before you write any of its
+   code**. The code of the task must not exist yet, also not in a file that nothing uses. Code that is written but not
+   connected makes the tests fail for the wrong reason, and then the failure proves nothing. When the tests need a type to
+   compile, add only its empty declaration (a body that throws `NotImplementedException` or the same in the language).
+   Each new test must fail because the behaviour is missing, not because of a mistake in the test; look at a new
+   test that passes already. Note how many failed, and why.
+   - When the design has the tests of this code in a later task, do both tasks together, the tests first.
+   - A task that only moves or renames code needs no new test: the tests that exist pass before and after it.
+   - When a task has no behaviour to test (configuration, a migration script, a document), say so and go on.
+3. **Code.** Now write the code, until these tests and the tests around them pass. Keep to the rules you read. When the
+   design itself needs something that `coding-rules.md` or `restrictions.md` forbids, **stop and ask the developer**.
+   Report what ran and the result honestly; never claim tests passed without running them.
+4. **Guideline check**, for each task, before its commit, and only when the tests pass. The check at the end does not
+   replace it. Look at the whole change of this task (`git diff`, and the new files):
+   - run the commands under "Enforced by tools" in `coding-rules.md`;
+   - go through `coding-rules.md`, section by section, and `restrictions.md`. For each rule that the change does not
+     follow, name the rule, the file and the line.
+5. **Refactor** what the check found, without a change to the behaviour. Never weaken or delete a test to make it
+   pass. Then run the tests and the guideline check again, until both are clean. When a rule is still not met after
+   three rounds, stop and show the developer the rule and what you tried. Tell the developer in one or two lines what
+   the check found and what you changed.
+6. Commit with the ref in the message, e.g. `FDD-1a2b3c4d: Store the total on Order`. Stage only the files of this
    task (`git add <files>`, never `git add -A` or `commit -a`): other changes in the working tree are not part of it.
-5. Mark it done (`update_task`), or skipped with the developer's agreement.
+7. Mark it done (`update_task`), or skipped with the developer's agreement.
 
 Tasks found along the way are added with `add_task`.
 
@@ -59,6 +76,8 @@ to a real database. Call out large (off-hours) changes. A developer or DBA admin
 
 When every task is done or skipped:
 
+- Do the guideline check and the refactoring of section 3 once more, on the change of the whole feature (all commits with the
+  ref). It finds what one task does not show, such as the same code written twice. Run the whole test suite after it.
 - Check the **definition-of-done** skill item by item and tell the developer what is met and what is not.
 - If the project reviews code (`get_build` review is not `NotRequired`), call `submit_for_review` with a short
   summary of what changed and where. Then look at `reviewByFreshAgent` in the result:

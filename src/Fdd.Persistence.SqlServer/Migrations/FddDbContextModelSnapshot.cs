@@ -746,6 +746,43 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.ToTable("Projects", (string)null);
                 });
 
+            modelBuilder.Entity("Fdd.Core.Domain.Projects.ProjectExpert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChangedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedById");
+
+                    b.HasIndex("ProjectId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("PanelExperts", (string)null);
+                });
+
             modelBuilder.Entity("Fdd.Core.Domain.Projects.Setting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1064,6 +1101,9 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<int>("Round")
                         .HasColumnType("int");
 
+                    b.Property<int>("RoundSize")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -1175,8 +1215,8 @@ namespace Fdd.Persistence.SqlServer.Migrations
 
                     b.Property<string>("PanelDone")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("nvarchar(40)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<bool>("PanelEscalated")
                         .HasColumnType("bit");
@@ -1190,6 +1230,11 @@ namespace Fdd.Persistence.SqlServer.Migrations
 
                     b.Property<int>("PanelRound")
                         .HasColumnType("int");
+
+                    b.Property<string>("PanelRoundExperts")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("PanelSubject")
                         .HasMaxLength(40)
@@ -1854,6 +1899,21 @@ namespace Fdd.Persistence.SqlServer.Migrations
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fdd.Core.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fdd.Core.Domain.Projects.ProjectExpert", b =>
+                {
+                    b.HasOne("Fdd.Core.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedById")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Fdd.Core.Domain.Projects.Project", null)

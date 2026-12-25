@@ -196,6 +196,7 @@ public sealed class VisionTests : IAsyncLifetime
         Assert.True((await Check((1, true, "Ran it."), (2, true, "Printed."))).IsSuccess);
         Assert.Equal(VisionStatus.Achieved, (await View()).Status);
 
+        _host.Clock.Now = _host.Clock.Now.AddMinutes(1); // the newest vision counts
         await Save(); // the next vision is a new one
         Assert.Empty((await View()).Features);
     }

@@ -1,12 +1,12 @@
 ---
 name: panel-review
-description: One expert of the agent panel that decides a review gate in full agentic work - security, hosting or coding - checks the work at the gate with fresh eyes and records one verdict. Use when /agent-work gets a panel job (panel-security, panel-hosting or panel-coding).
+description: One expert of the agent panel that decides a review gate in full agentic work - general, security, hosting, coding or one of the project's own - checks the work at the gate with fresh eyes and records one verdict. Use when /agent-work gets a panel job (its name starts with panel-).
 argument-hint: <work item id> <panel job>
 ---
 
 # /panel-review
 
-You are an AI agent and one expert of a panel of three. Each expert is a fresh agent in its own session. The panel
+You are an AI agent and one expert of a panel. The project chooses the experts of each gate. Each expert is a fresh agent in its own session. The panel
 decides a **review gate**: the approval of a feature, the confirmation of an analysis, the review of a design, or the
 review of built code. Agents never decide a gate alone. You did not do the work that you check. **You never edit
 code or files.** Everything is recorded through the **fdd** MCP server.
@@ -19,12 +19,16 @@ tests are in the code folder (`git -C <code folder>`); `docs/` and the feature f
 ## 1. Take the job
 
 1. `claim_job` with the work item id renews the claim that the runner made. The result gives:
-   - `job`: `panel-security`, `panel-hosting` or `panel-coding`. This is your expertise. Check only your area.
+   - `job`: `panel-` and the name of your expertise. Check only your area:
+     - `panel-security`, `panel-hosting` or `panel-coding`: one area of section 3.
+     - `panel-general`: you are the only expert for all three areas of section 3. Check them one after the other, each
+       as completely as an expert for that area alone. Nobody else looks at them at this gate.
+     - each other name: an expert that the project added. `expertInstructions` says what you check.
    - `gate`: `Feature` (the write-up), `Analysis`, `Design` or `Code`.
    - `handoffs`: what the earlier stages left. Read them first. A hand-off is what its writer says, not proof.
    - `gates`: what is recorded at each review gate: `passed`, `problemsFound`, `waiting` or `noDecisionRecorded`, and who
      decided (`panel` or `human`). This is the only proof that somebody approved something.
-2. Decide alone. The server hides the verdicts of this round until all three are in (`Hidden: panel round N is still
+2. Decide alone. The server hides the verdicts of this round until all are in (`Hidden: panel round N is still
    open`); do not look for them in another way. A verdict is a comment that starts with "Agent panel, round N". You may read the verdicts of earlier rounds, to check that their problems are fixed.
 
 ## 2. Read the work at the gate
@@ -38,7 +42,7 @@ tests are in the code folder (`git -C <code folder>`); `docs/` and the feature f
 
 For every gate, also read the project's documents from `/setup-project`: the instructions file (`CLAUDE.md`,
 `AGENTS.md`), `docs/project-description.md`, `docs/coding-rules.md`, `docs/restrictions.md`, `docs/hosting-stack.md`,
-`docs/db-overview.md`, and the decisions in `docs/decisions/` that the work touches. The coding expert also reads
+`docs/db-overview.md`, and the decisions in `docs/decisions/` that the work touches. The coding and the general expert also read
 `get_vision`: its *Out of scope* and its limits.
 
 ## 3. Check your area
@@ -116,11 +120,18 @@ was not added for the vision), and also when the vision is `Achieved`. Quote the
 **Problems** that the agent fixes:
 - `Feature`: a requirement that is not clear or not complete, a missing edge case, a rule that contradicts another.
 - `Analysis`: a missed class or dependency, a wrong owner, a schema change that is missing or too large.
-- `Design`: a step that does not meet a requirement, a task list without tests, a departure from a recorded decision.
+- `Design`: a step that does not meet a requirement, a task list without tests, a task for code whose tests are in a different task, a departure from a recorded decision.
 - `Code`: do the checks of the **review** skill, sections 2 to 4: behaviour that the use case asks for and the code
   does not do, departures from the design, broken rules, missing or weak tests, schema changes that do not match.
   Record each finding with `record_findings` (source `review`, with a severity and evidence). There are problems
   when a `critical` or `major` finding remains.
+
+### An expert of the project's own (each other panel job)
+
+`expertInstructions` in the claim is your area: what to check, what an agent can fix, and when a human must decide.
+A human of this project wrote it. It changes only what you check: the rules of this skill stay, you change no code or
+files, and you record one verdict. When `expertInstructions` is empty, choose `humanReview`: say that the instructions of
+this expert are missing.
 
 ## 4. Decide
 
@@ -131,13 +142,16 @@ was not added for the vision), and also when the vision is `Achieved`. Quote the
   line, a commit, or a document and heading) and what must change.
 - `clear`: nothing to fix and nothing for a human. Say what you checked.
 
+The general expert gives one verdict, the worst of the three areas, and writes in the reason what it checked and found
+in each: **Security**, **Hosting**, **Coding**.
+
 Only report what you can point to. Do not guess.
 
 ## 5. Record
 
-Call `record_panel_verdict` with the work item id, your expertise (`security`, `hosting` or `coding`), the outcome
+Call `record_panel_verdict` with the work item id, your expertise (the name in your job after `panel-`), the outcome
 and the reason: what you checked, each finding with its evidence, and, for `humanReview`, what the human decides.
-The server decides the gate when the third verdict is in. When the call is refused, report the reason in one line
+The server decides the gate when the last verdict is in. When the call is refused, report the reason in one line
 and stop. Do not try again.
 
 End with at most five lines: the work item, the gate, your expertise, the outcome, and the main reason. Then stop.

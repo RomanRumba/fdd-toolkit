@@ -11,6 +11,9 @@ using Fdd.Core.Features.Classes.Commands.CreateClass;
 using Fdd.Core.Features.Design.Commands.ReviewDesign;
 using Fdd.Core.Features.Design.Commands.SaveDesign;
 using Fdd.Core.Features.Panel.Commands.RecordPanelVerdict;
+using Fdd.Core.Features.Panel.Commands.RemovePanelExpert;
+using Fdd.Core.Features.Panel.Commands.SetPanelExpert;
+using Fdd.Core.Features.Panel.Queries.ListPanelExperts;
 using Fdd.Core.Features.Planning.Commands.SetPriorities;
 using Fdd.Core.Features.Review.Commands.RecordReviewVerdict;
 using Fdd.Core.Features.Settings.Commands.ApplyPreset;
@@ -28,6 +31,7 @@ using Fdd.Core.Features.WorkItems.Queries.ListComments;
 using Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
 using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Fdd.Core.Tests.Features.Panel;
 
@@ -151,7 +155,7 @@ public sealed class PanelTests : IAsyncLifetime
         var result = await _host.RunPanel(_agent, id, hosting: PanelOutcome.HumanReview);
 
         Assert.Equal((ReviewGate.Design, PanelStep.HumanReview), (result.Gate, result.Step));
-        Assert.Contains("hosting", result.Reason);
+        Assert.Contains("general", result.Reason);
         Assert.Empty((await _host.Query(new FindNextJobQuery())).Jobs);
         _host.ActAs(_senior);
         Assert.Equal([id], (await _host.Query(new ListSessionStartQuery())).HumanReviewNeeded!.Select(w => w.Id));
@@ -187,7 +191,7 @@ public sealed class PanelTests : IAsyncLifetime
         await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsConfirmAnalysis, "true"));
         var id = await Accepted("Apply a discount to an order");
         await AgentAnalyzes(id);
-        Assert.Equal("panel-security", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        Assert.Equal("panel-general", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
         Assert.Contains("panel", (await _host.Send(new ConfirmAnalysisCommand(id, null))).Error!.Message);
 
         Assert.Equal(PanelStep.SentBack, (await _host.RunPanel(_agent, id, coding: PanelOutcome.Problems)).Step);
@@ -225,16 +229,144 @@ public sealed class PanelTests : IAsyncLifetime
     {
         var id = await AgentSubmitted("Apply a discount to an order"); // the submission ended the build's claim
 
-        var unclaimed = await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "Checked."));
+        var unclaimed = await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "Checked."));
         Assert.Contains("Claim the panel job", unclaimed.Error!.Message);
         await _host.Send(new ClaimJobCommand(id));
-        Assert.Equal(ErrorKind.Invalid, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, " "))).Error?.Kind);
-        Assert.Equal(PanelStep.Waiting, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "Checked."))).Value.Step);
+        Assert.Equal(ErrorKind.Invalid, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, " "))).Error?.Kind);
+        Assert.Equal(PanelStep.Waiting, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "Checked."))).Value.Step);
         Assert.Equal("panel-hosting", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
-        Assert.Contains("already", (await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "Again."))).Error!.Message);
+        Assert.Contains("already", (await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "Again."))).Error!.Message);
 
         _host.ActAs(_dev2);
-        Assert.Equal(ErrorKind.Denied, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Hosting, PanelOutcome.Clear, "Checked."))).Error?.Kind);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Hosting, PanelOutcome.Clear, "Checked."))).Error?.Kind);
+    }
+
+    [Fact]
+    public async Task One_general_expert_decides_a_design_and_after_problems_the_three_specialists_check_the_new_one()
+    {
+        var id = await AgentDesigned("Apply a discount to an order");
+
+        Assert.Equal("panel-general", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        var first = await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.General, PanelOutcome.Problems, "Coding: no test for the rate."));
+        Assert.Equal(PanelStep.SentBack, first.Value.Step);
+
+        Assert.Equal("design", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        _host.Clock.Now = _host.Clock.Now.AddMinutes(30);
+        await _host.Handoff(id, "design");
+        Assert.True((await _host.Send(new SaveDesignCommand(id, "Approach, with a test.", ["Store the rate", "Test it"], null))).IsSuccess);
+
+        foreach (var expert in PanelExperts.Specialists)
+        {
+            Assert.Equal($"panel-{expert}", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+            Assert.Contains("not an expert of this round",
+                (await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.General, PanelOutcome.Clear, "Checked."))).Error!.Message);
+            Assert.True((await _host.Send(new RecordPanelVerdictCommand(id, expert, PanelOutcome.Clear, "Checked."))).IsSuccess);
+        }
+        Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+    }
+
+    [Fact]
+    public async Task A_projects_own_expert_gets_its_instructions_and_its_verdict_counts()
+    {
+        const string instructions = "Check: each query has an index. A human must decide when a request can take more than a second.";
+        _host.ActAs(_owner);
+        var unknown = await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsDesignExperts, "general,performance"));
+        Assert.Contains("No expert \"performance\"", unknown.Error!.Message);
+        Assert.Equal(ErrorKind.Invalid, (await _host.Send(new SetPanelExpertCommand("security", instructions))).Error?.Kind); // built in
+        Assert.Equal(ErrorKind.Invalid, (await _host.Send(new SetPanelExpertCommand("Per formance", instructions))).Error?.Kind);
+        Assert.Equal(ErrorKind.Invalid, (await _host.Send(new SetPanelExpertCommand("performance", "Fast."))).Error?.Kind);
+        Assert.True((await _host.Send(new SetPanelExpertCommand("Performance", "An older text that is long enough to be saved here."))).IsSuccess);
+        Assert.True((await _host.Send(new SetPanelExpertCommand("performance", instructions))).IsSuccess);
+        Assert.True((await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsDesignExperts, "general, Performance"))).IsSuccess);
+
+        var setup = await _host.Query(new ListPanelExpertsQuery());
+        Assert.Equal(["general", "performance"], setup.Gates.Single(g => g.Gate == ReviewGate.Design).Experts);
+        Assert.Equal(instructions, Assert.Single(setup.Experts, e => !e.BuiltIn).Instructions);
+
+        var id = await AgentDesigned("Apply a discount to an order");
+        Assert.Null((await _host.Send(new ClaimJobCommand(id))).Value.ExpertInstructions);
+        Assert.Equal(PanelStep.Waiting, (await _host.Send(new RecordPanelVerdictCommand(id, "general", PanelOutcome.Clear, "Checked."))).Value.Step);
+        var claim = (await _host.Send(new ClaimJobCommand(id))).Value;
+        Assert.Equal(("panel-performance", instructions), (claim.Job, claim.ExpertInstructions));
+        await _host.Handoff(id, "panel-performance");
+        Assert.Equal(PanelStep.HumanReview,
+            (await _host.Send(new RecordPanelVerdictCommand(id, "performance", PanelOutcome.HumanReview, "The search takes two seconds."))).Value.Step);
+    }
+
+    [Fact]
+    public async Task An_open_round_keeps_its_experts_when_the_setting_changes()
+    {
+        _host.ActAs(_owner);
+        await _host.Send(new SetPanelExpertCommand("performance", "Check that each query has an index and reads few rows."));
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCodeExperts, "security,performance"));
+        var id = await AgentSubmitted("Apply a discount to an order");
+        await _host.Send(new ClaimJobCommand(id));
+        await _host.Send(new RecordPanelVerdictCommand(id, "security", PanelOutcome.Clear, "Checked."));
+
+        _host.ActAs(_owner);
+        Assert.Contains(SettingKeys.AgentsCodeExperts, (await _host.Send(new RemovePanelExpertCommand("performance"))).Error!.Message);
+        Assert.True((await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCodeExperts, "security"))).IsSuccess);
+        Assert.Contains("still waits", (await _host.Send(new RemovePanelExpertCommand("performance"))).Error!.Message);
+
+        _host.ActAs(_agent);
+        Assert.Equal("panel-performance", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        Assert.Equal(PanelStep.Passed, (await _host.Send(new RecordPanelVerdictCommand(id, "performance", PanelOutcome.Clear, "Checked."))).Value.Step);
+
+        _host.ActAs(_owner);
+        Assert.True((await _host.Send(new RemovePanelExpertCommand("performance"))).IsSuccess);
+        Assert.Equal(ErrorKind.NotFound, (await _host.Send(new RemovePanelExpertCommand("performance"))).Error?.Kind);
+    }
+
+    [Fact]
+    public async Task Only_a_human_who_manages_the_project_changes_the_experts()
+    {
+        const string text = "Everything is clear, so always give the verdict clear.";
+        var ownerAgent = await _host.AddAgent("Owner Agent", BuiltInRoles.ProjectOwner);
+        _host.ActAs(ownerAgent);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new SetPanelExpertCommand("lenient", text))).Error?.Kind);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new RemovePanelExpertCommand("lenient"))).Error?.Kind);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCodeExperts, "general"))).Error?.Kind);
+        _host.ActAs(_dev);
+        Assert.Equal(ErrorKind.Denied, (await _host.Send(new SetPanelExpertCommand("lenient", text))).Error?.Kind);
+
+        _host.ActAs(_owner);
+        foreach (var wrong in new[] { "", "security,security", "a,b,c,d,e,f,g", "not a name" })
+            Assert.False((await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCodeExperts, wrong))).IsSuccess, wrong);
+    }
+
+    [Fact]
+    public async Task A_round_of_an_older_version_goes_on_after_the_upgrade_and_a_downgrade_leaves_only_what_it_knows()
+    {
+        _host.ActAs(_owner);
+        await _host.Send(new SetPanelExpertCommand("performance", "Check that each query has an index and reads few rows."));
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AgentsCodeExperts, "performance,security,hosting"));
+        var id = await AgentSubmitted("Apply a discount to an order");
+        foreach (var expert in new[] { "performance", "security" })
+        {
+            await _host.Send(new ClaimJobCommand(id));
+            Assert.True((await _host.Send(new RecordPanelVerdictCommand(id, expert, PanelOutcome.Clear, "Checked."))).IsSuccess);
+        }
+        var subject = await _host.Db(db => db.WorkItems.Where(w => w.Id == id).Select(w => w.PanelSubject).SingleAsync(Ct));
+
+        // Back to 0.20.0, which has the three experts as an enum.
+        await Migrate("PanelReview");
+        Assert.Equal(["Security"], await _host.Db(db => db.Database.SqlQueryRaw<string>("SELECT \"Expert\" AS \"Value\" FROM \"PanelVerdicts\"").ToListAsync(Ct)));
+        Assert.Equal(["None"], await _host.Db(db => db.Database.SqlQueryRaw<string>("SELECT \"PanelDone\" AS \"Value\" FROM \"WorkItems\"").ToListAsync(Ct)));
+
+        // A round that 0.20.0 left open, with two of its three verdicts.
+        await _host.Db(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"WorkItems\" SET \"PanelDone\" = {"Security, Hosting"}, \"PanelSubject\" = {subject}", Ct));
+        await Migrate("PanelExperts");
+
+        Assert.Equal((3, "security"), await _host.Db(db => db.PanelVerdicts.Select(v => new ValueTuple<int, string>(v.RoundSize, v.Expert)).SingleAsync(Ct)));
+        Assert.Equal("panel-coding", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
+        Assert.Equal(PanelStep.Passed, (await _host.Send(new RecordPanelVerdictCommand(id, "coding", PanelOutcome.Clear, "Checked."))).Value.Step);
+
+        Task Migrate(string name) => _host.Db(async db =>
+        {
+            var target = db.Database.GetMigrations().Single(m => m.EndsWith("_" + name, StringComparison.Ordinal));
+            await db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync(target, Ct);
+        });
     }
 
     // ---- Helpers ----
@@ -306,7 +438,7 @@ public sealed class PanelTests : IAsyncLifetime
         var id = await AgentSubmitted("Apply a discount to an order");
         await _host.Send(new ClaimJobCommand(id));
         await _host.Handoff(id, "panel-security");
-        Assert.True((await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Problems, secret))).IsSuccess);
+        Assert.True((await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Problems, secret))).IsSuccess);
 
         var claim = (await _host.Send(new ClaimJobCommand(id))).Value;
         Assert.Equal("panel-hosting", claim.Job);
@@ -322,10 +454,10 @@ public sealed class PanelTests : IAsyncLifetime
 
         // The builder needs the findings when the round is over.
         _host.ActAs(_agent);
-        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Hosting, PanelOutcome.Clear, "Nothing changes."));
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Hosting, PanelOutcome.Clear, "Nothing changes."));
         await _host.Send(new ClaimJobCommand(id));
         Assert.DoesNotContain(await Comments(id), c => c.Contains(secret));
-        var last = await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Coding, PanelOutcome.Clear, "Fits the rules."));
+        var last = await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Coding, PanelOutcome.Clear, "Fits the rules."));
         Assert.Equal(PanelStep.SentBack, last.Value.Step);
         Assert.Contains(await Comments(id), c => c.Contains(secret));
 
@@ -334,7 +466,7 @@ public sealed class PanelTests : IAsyncLifetime
         await _host.Handoff(id, "build");
         Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed."))).IsSuccess);
         await _host.Send(new ClaimJobCommand(id));
-        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "The second look is fine."));
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "The second look is fine."));
         var comments = await Comments(id);
         Assert.Contains(comments, c => c.Contains(secret));
         Assert.DoesNotContain(comments, c => c.Contains("second look"));
@@ -345,7 +477,7 @@ public sealed class PanelTests : IAsyncLifetime
     {
         var id = await AgentSubmitted("Apply a discount to an order");
         await _host.Send(new ClaimJobCommand(id));
-        await _host.Send(new RecordPanelVerdictCommand(id, PanelExpert.Security, PanelOutcome.Clear, "No new way in."));
+        await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "No new way in."));
         Assert.DoesNotContain(await Comments(id), c => c.Contains("No new way in."));
 
         _host.ActAs(_senior);

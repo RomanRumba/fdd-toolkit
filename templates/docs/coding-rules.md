@@ -49,6 +49,14 @@ What every request goes through, and where each piece lives:
 
 <!-- What must be tested, and how: unit, integration, end to end; test data; what must pass before a commit. -->
 
+## Dependencies
+
+<!-- When a new library is allowed, who agrees to it, and how versions are updated. -->
+
+## Performance and simultaneous requests
+
+<!-- How two users who change the same data are handled; paging, timeouts, and other limits every request respects. -->
+
 ## Enforced by tools
 
 <!--
@@ -59,3 +67,7 @@ The rules that a tool checks, so a review need not: .editorconfig, analyzers, li
 ## Reviews
 
 <!-- What a reviewer checks by hand before a change is done. -->
+
+## Practices not used
+
+<!-- Best practices that the team decided against, one line each with the reason, so that nobody suggests them again. -->

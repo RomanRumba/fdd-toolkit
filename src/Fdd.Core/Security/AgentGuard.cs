@@ -44,7 +44,7 @@ internal sealed class AgentGuard(FddDbContext db, ICurrentUser user)
             : StepForJob(job);
 
     public const string GateRefusal =
-        "An agent does not decide a review gate alone. Three fresh agents (security, hosting, coding) decide it as a panel: next_job gives the panel jobs, and each expert records record_panel_verdict.";
+        "An agent does not decide a review gate alone. A panel of fresh agents, the experts of that gate, decides it: next_job gives the panel jobs, and each expert records record_panel_verdict.";
 
     /// <summary>The agents in the project's records (agents are people of kind agent).</summary>
     public async Task<IReadOnlySet<Guid>> AgentIdsAsync(CancellationToken ct) =>

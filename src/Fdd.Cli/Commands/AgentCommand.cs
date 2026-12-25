@@ -67,7 +67,7 @@ internal static class AgentCommand
           --with    The AI agent CLI that does the jobs: claude (default), codex, gemini, copilot, cursor or
                     opencode. It must be on the PATH. Each gets the fdd server in its own way, acting as the
                     agent, and the token only in its environment. FDD_AGENT_WITH sets it too. Only
-                    claude has done real headless runs (one small project on Windows); the other profiles
+                    claude has done real headless runs (two small projects on Windows); the other profiles
                     follow the agents' documentation and are not yet tried.
           --command The session's command line, to change the agent's default: {prompt}, {workItemId}, {job},
                     {ref}, {mcpConfig} (the agent's config file) and {mcpOptions} (codex) are filled in.

@@ -218,6 +218,16 @@ internal sealed class NotificationHandler(
                         select pr.PersonId)
                     .ToListAsync(ct);
 
+            case NotificationEvents.FeatureCompleted when await IsAgent(item.AuthorId, ct):
+                // An agent has no inbox: the humans who own the project hear about its features instead.
+                var ownerRole = BuiltInRoles.All.Single(r => r.Name == BuiltInRoles.ProjectOwner).Id;
+                return await (
+                        from pr in db.PersonRoles.AsNoTracking()
+                        join p in db.People.AsNoTracking() on pr.PersonId equals p.Id
+                        where pr.ProjectId == projectId && pr.RoleId == ownerRole && p.Kind == PersonKind.Human
+                        select pr.PersonId)
+                    .ToListAsync(ct);
+
             case NotificationEvents.CoreFeatureFlagged:
                 return await (
                         from m in db.MemberSettings.AsNoTracking()
@@ -238,7 +248,7 @@ internal sealed class NotificationHandler(
     private async Task<string?> ForAgentBuild(string eventName, WorkItem item, JsonElement data, Guid projectId, CancellationToken ct)
     {
         if (Id(data, "builtById") is not { } builder
-            || !await db.People.AsNoTracking().AnyAsync(p => p.Id == builder && p.Kind == PersonKind.Agent, ct))
+            || !await IsAgent(builder, ct))
             return eventName;
         var settings = await db.LoadSettingsAsync(projectId, ct);
         if (data.TryGetProperty("passed", out var passed) && passed.ValueKind == JsonValueKind.True)
@@ -247,6 +257,9 @@ internal sealed class NotificationHandler(
             && a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected, ct);
         return rejected >= settings.AgentsMaxReviewRounds ? NotificationEvents.AgentEscalated : null;
     }
+
+    private Task<bool> IsAgent(Guid personId, CancellationToken ct) =>
+        db.People.AsNoTracking().AnyAsync(p => p.Id == personId && p.Kind == PersonKind.Agent, ct);
 
     private static Guid? Id(JsonElement data, string property) =>
         data.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) ? id : null;

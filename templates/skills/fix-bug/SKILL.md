@@ -49,8 +49,12 @@ Claim again (`claim_job` with `job: "fix"`). Write the fix with the developer:
 
 - A question only the reporter can answer: `ask_reporter`, as in the assessment. The bug waits for the answer.
 
-- Check the change against `docs/coding-rules.md` and `docs/restrictions.md`; on a conflict, **stop and ask**.
-- Add a test that fails without the fix and passes with it. Run it, and the tests around it; report the real result.
+- **Test first**: before you change any code, write a test that shows the bug, and run it. It must fail. Then write the fix until this test and the
+  tests around it pass; report the real result.
+- **Guideline check**, when the tests pass: run the commands under "Enforced by tools" in `docs/coding-rules.md`, and go
+  through its rules and `docs/restrictions.md` for the whole change. Refactor what does not follow them, without a change
+  to the behaviour and without weakening a test, and run the tests and the check again. Refactor only the code of the fix.
+  When a rule is still not met after three rounds, or the fix needs something a rule forbids, **stop and ask**.
 - Prepare migration scripts for schema changes; never apply them to a real database.
 - Commit with the bug's **ref** in the message (from `get_bug`), e.g. `FDD-1a2b3c4d: Apply the discount to refunds`.
   Stage only the files of the fix (`git add <files>`, never `git add -A` or `commit -a`): other changes in the working

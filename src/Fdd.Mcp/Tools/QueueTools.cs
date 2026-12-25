@@ -32,7 +32,7 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "fixes, builds, bug assessments, designs and analyses. An agent gets only the steps the project allows agents, and " +
         "with agents.complete-feature also the job 'complete': an agent's build that passed its review. At a review gate " +
         "(approval, analysis confirmation, design review, code review) an agent gets a panel job instead: " +
-        "'panel-security', 'panel-hosting' or 'panel-coding'. A feature whose approval an agent wrote and that was " +
+        "'panel-' and the name of an expert, for example 'panel-general' or 'panel-security'. A feature whose approval an agent wrote and that was " +
         "rejected gives the job 'revise'. " +
         "Returns the claim and the skill that does the job (for example 'build': follow /build with the work item id), " +
         "or job null when nothing waits for you. Used by an agent that works alone (the agent-work skill). Developers only.")]
@@ -66,7 +66,7 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "expires after a few hours (a project setting); claim again to renew it. Developers only. Returns the job, the " +
         "feature file's path, the approved write-up to put in it if the file is not recorded yet, the gate of a panel " +
         "job, and the hand-offs that the earlier stages left (read them first). For a panel job, gates says for each review " +
-        "gate what is recorded: noDecisionRecorded, waiting, passed or problemsFound, and who decided (panel or human).")]
+        "gate what is recorded: noDecisionRecorded, waiting, passed or problemsFound, and who decided (panel or human). expertInstructions: what an expert that the project added checks.")]
     public async Task<CallToolResult> ClaimJob(
         [Description("The work item id.")] Guid workItemId,
         [Description("The job you expect, e.g. 'review'. When another job is waiting, the claim is refused and nothing changes.")] string? job = null,
@@ -116,25 +116,22 @@ public sealed class QueueTools(IDispatcher dispatcher)
 
     [McpServerTool(Name = "record_panel_verdict", Title = "Give an agent panel verdict")]
     [Description(
-        "Your verdict as one expert of the agent panel, in a panel job you claimed ('panel-security', 'panel-hosting' or " +
-        "'panel-coding'). outcome: 'clear' (nothing to fix, nothing a human must decide); 'problems' (things the agent " +
+        "Your verdict as one expert of the agent panel, in a panel job you claimed ('panel-' and your " +
+        "expert's name). outcome: 'clear' (nothing to fix, nothing a human must decide); 'problems' (things the agent " +
         "that did the work can fix: it does the work again, then a new panel checks it); 'humanReview' (in your area, the " +
         "work changes the hosting infrastructure, adds a security risk, or makes a decision that changes the coding " +
-        "structure: a human decides). When the third expert gives a verdict, the worst one decides: all clear passes the " +
+        "structure, or your expert's instructions say so: a human decides). When the last expert of the round gives a verdict, the worst one decides: all clear passes the " +
         "gate. After agents.max-review-rounds rounds in a row with problems, a human decides. The human senior developers " +
         "and project owners are told. Agents only.")]
     public async Task<CallToolResult> RecordPanelVerdict(
         [Description("The work item id.")] Guid workItemId,
-        [Description("Your expertise: 'security', 'hosting' or 'coding', as the panel job names it.")] string expert,
+        [Description("Your expert's name, as the panel job names it after 'panel-', for example 'general' or 'security'.")] string expert,
         [Description("'clear', 'problems' or 'humanReview'.")] string outcome,
         [Description("What you checked, and each finding with its evidence (file and line, or the part of the write-up). For problems, what must change. For humanReview, what the human must decide and why.")] string reason,
         CancellationToken ct = default)
     {
-        if (!Enum.TryParse<PanelExpert>(expert?.Trim(), ignoreCase: true, out var parsedExpert) || int.TryParse(expert, out _)
-            || !WorkItem.Experts.Contains(parsedExpert))
-            return ToolResults.Fail(Error.Invalid("The expert is 'security', 'hosting' or 'coding'."));
         if (!Enum.TryParse<PanelOutcome>(outcome?.Trim().Replace("-", "").Replace("_", ""), ignoreCase: true, out var parsedOutcome) || int.TryParse(outcome, out _))
             return ToolResults.Fail(Error.Invalid("The outcome is 'clear', 'problems' or 'humanReview'."));
-        return ToolResults.From(await dispatcher.Send(new RecordPanelVerdictCommand(workItemId, parsedExpert, parsedOutcome, reason), ct));
+        return ToolResults.From(await dispatcher.Send(new RecordPanelVerdictCommand(workItemId, expert, parsedOutcome, reason), ct));
     }
 }

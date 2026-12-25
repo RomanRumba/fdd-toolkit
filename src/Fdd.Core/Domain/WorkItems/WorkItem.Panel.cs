@@ -7,7 +7,7 @@ namespace Fdd.Core.Domain.WorkItems;
 
 /// <summary>
 /// Agents in full agentic work: each stage is done by a fresh agent that leaves a hand-off for the next one, and a
-/// review gate is decided by a panel of three fresh agents (security, hosting, coding) instead of one.
+/// review gate is decided by a panel of fresh agents, the experts that the project chose for that gate.
 /// </summary>
 public sealed partial class WorkItem
 {
@@ -19,9 +19,6 @@ public sealed partial class WorkItem
     public const string PanelJobPrefix = "panel-";
     public const int HandoffMinLength = 40;
 
-    /// <summary>The experts in the order they are asked.</summary>
-    public static readonly IReadOnlyList<PanelExpert> Experts = [PanelExpert.Security, PanelExpert.Hosting, PanelExpert.Coding];
-
     /// <summary>The gate of the latest panel round, and the version of the work it checked (see <see cref="GateSubject"/>).</summary>
     public ReviewGate? PanelGate { get; private set; }
     public string? PanelSubject { get; private set; }
@@ -29,8 +26,14 @@ public sealed partial class WorkItem
     /// <summary>The number of the latest panel round, over all gates.</summary>
     public int PanelRound { get; private set; }
 
-    /// <summary>The experts that gave a verdict in the latest round, and the worst verdict so far.</summary>
-    public PanelExpert PanelDone { get; private set; }
+    /// <summary>
+    /// The experts of the latest round, in the order they are asked. Fixed when the round starts, so a changed setting
+    /// never leaves a round that nobody can finish. A list of names, see <see cref="PanelExperts"/>.
+    /// </summary>
+    public string PanelRoundExperts { get; private set; } = "";
+
+    /// <summary>The experts that gave a verdict in the latest round (a list of names), and the worst verdict so far.</summary>
+    public string PanelDone { get; private set; } = "";
     public PanelOutcome PanelWorst { get; private set; }
 
     /// <summary>Panel rounds in a row, at this gate, that found problems and sent the work back.</summary>
@@ -42,10 +45,12 @@ public sealed partial class WorkItem
     /// <summary>A panel found problems in the analysis: the feature is analyzed again.</summary>
     public bool ReanalysisRequested { get; private set; }
 
-    public static string PanelJobFor(PanelExpert expert) => PanelJobPrefix + expert.ToString().ToLowerInvariant();
+    public static string PanelJobFor(string expert) => PanelJobPrefix + expert;
 
-    public static PanelExpert? ExpertOfJob(string? job) =>
-        Experts.Select(e => (PanelExpert?)e).FirstOrDefault(e => PanelJobFor(e!.Value) == job);
+    /// <summary>The name of the expert that does a panel job, or null when it is a different job.</summary>
+    public static string? ExpertOfJob(string? job) =>
+        job is not null && job.StartsWith(PanelJobPrefix, StringComparison.Ordinal) && PanelExperts.IsName(job[PanelJobPrefix.Length..])
+            ? job[PanelJobPrefix.Length..] : null;
 
     public static bool IsPanelJob(string? job) => ExpertOfJob(job) is not null;
 
@@ -88,9 +93,25 @@ public sealed partial class WorkItem
     /// expert decides alone. A round that a human ended, by deciding or by changing the work, is not open. Needs approvals loaded.
     /// </summary>
     public int? OpenPanelRoundNumber(Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds) =>
-        PanelDone is not (PanelExpert.None or PanelExpert.All)
+        PanelDone.Length > 0 && !IsPanelRoundComplete
         && PendingGate(settings, agentIds) is { } gate && gate == PanelGate && GateSubject(gate) == PanelSubject
             ? PanelRound : null;
+
+    private bool IsPanelRoundComplete => !PanelExperts.Parse(PanelRoundExperts).Except(PanelExperts.Parse(PanelDone)).Any();
+
+    /// <summary>
+    /// The experts of the round at this gate: those of the open round, or those that a new round gets. After a round with
+    /// problems, the three specialists take the place of the general expert, so doubtful work gets the full check.
+    /// </summary>
+    private IReadOnlyList<string> ExpertsAt(ReviewGate gate, Settings.ProjectSettings settings)
+    {
+        if (gate == PanelGate && GateSubject(gate) == PanelSubject)
+            return PanelExperts.Parse(PanelRoundExperts);
+        var experts = settings.ExpertsAt(gate);
+        return gate == PanelGate && PanelFailedRounds > 0 && !PanelEscalated
+            ? experts.SelectMany(e => e == PanelExperts.General ? PanelExperts.Specialists : [e]).Distinct().ToList()
+            : experts;
+    }
 
     /// <summary>How each verdict comment of a round starts.</summary>
     public static string PanelCommentPrefix(int round) => Invariant($"Agent panel, round {round},");
@@ -100,8 +121,8 @@ public sealed partial class WorkItem
     {
         if (PendingGate(settings, agentIds) is not { } gate || IsWaitingForHumanReview(settings, agentIds))
             return null;
-        var done = gate == PanelGate && GateSubject(gate) == PanelSubject ? PanelDone : PanelExpert.None;
-        return Experts.Where(e => !done.HasFlag(e)).Select(PanelJobFor).FirstOrDefault();
+        var done = gate == PanelGate && GateSubject(gate) == PanelSubject ? PanelExperts.Parse(PanelDone) : [];
+        return ExpertsAt(gate, settings).Except(done).Select(PanelJobFor).FirstOrDefault();
     }
 
     /// <summary>
@@ -154,17 +175,15 @@ public sealed partial class WorkItem
     };
 
     /// <summary>
-    /// Records one expert's verdict at the waiting gate. The expert must hold the claim of the panel job. When the third
+    /// Records one expert's verdict at the waiting gate. The expert must hold the claim of the panel job. When the last
     /// verdict of the round is in, the worst one decides: all clear passes the gate; problems send the work back to an
     /// agent, until <c>agents.max-review-rounds</c> rounds in a row found problems; a human review stops the agents, and
     /// human senior developers and project owners are told. Needs approvals, panel verdicts and the newest document loaded.
     /// </summary>
     public Result<PanelResult> RecordPanelVerdict(
-        Guid by, PanelExpert expert, PanelOutcome outcome, string reason,
+        Guid by, string expert, PanelOutcome outcome, string reason,
         Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds, DateTime now)
     {
-        if (!Experts.Contains(expert))
-            return Error.Invalid("The expert is security, hosting or coding.");
         if (string.IsNullOrWhiteSpace(reason))
             return Error.Invalid("Say what you checked and what you found.");
         if (reason.Trim().Length > PanelVerdict.ReasonLength)
@@ -176,27 +195,31 @@ public sealed partial class WorkItem
         if (!IsClaimedAt(now) || ClaimedById != by)
             return Error.Conflict($"Claim the panel job first (claim_job), then give the verdict.");
 
+        var name = expert?.Trim().ToLowerInvariant() ?? "";
+        var experts = ExpertsAt(gate, settings);
+        if (!experts.Contains(name))
+            return Error.Invalid($"\"{name}\" is not an expert of this round. The {GateName(gate)} has: {string.Join(", ", experts)}. Give the name in your panel job.");
         var subject = GateSubject(gate);
         if (gate != PanelGate || subject != PanelSubject)
-            OpenPanelRound(gate, subject);
-        if (PanelDone.HasFlag(expert))
-            return Error.Conflict($"The {expert.ToString().ToLowerInvariant()} expert gave a verdict in this round already.");
+            OpenPanelRound(gate, subject, experts);
+        if (PanelExperts.Parse(PanelDone).Contains(name))
+            return Error.Conflict($"The {name} expert gave a verdict in this round already.");
 
         var text = reason.Trim();
-        _panelVerdicts.Add(new PanelVerdict(Id, gate, PanelRound, expert, by, outcome, text));
+        _panelVerdicts.Add(new PanelVerdict(Id, gate, PanelRound, experts.Count, name, by, outcome, text));
         _comments.Add(new WorkItemComment(Id, CommentSource.Panel, by,
-            Invariant($"{PanelCommentPrefix(PanelRound)} {GateName(gate)}, {expert.ToString().ToLowerInvariant()} expert: {OutcomeText(outcome)}.\n{text}")));
-        PanelDone |= expert;
+            Invariant($"{PanelCommentPrefix(PanelRound)} {GateName(gate)}, {name} expert: {OutcomeText(outcome)}.\n{text}")));
+        PanelDone = PanelExperts.Join([.. PanelExperts.Parse(PanelDone), name]);
         if (outcome > PanelWorst)
             PanelWorst = outcome;
         ClearClaim();
 
-        if (PanelDone != PanelExpert.All)
+        if (!IsPanelRoundComplete)
             return new PanelResult(gate, PanelRound, PanelStep.Waiting);
 
         var findings = string.Join("\n", _panelVerdicts
             .Where(v => v.Round == PanelRound && v.Outcome == PanelWorst)
-            .Select(v => $"- {v.Expert.ToString().ToLowerInvariant()}: {v.Reason}"));
+            .Select(v => $"- {v.Expert}: {v.Reason}"));
 
         if (PanelWorst == PanelOutcome.HumanReview)
             return Escalate(gate, by, $"The agent panel asks for a human review of the {GateName(gate)}:\n{findings}");
@@ -225,7 +248,7 @@ public sealed partial class WorkItem
         _ => "a human must decide",
     };
 
-    private void OpenPanelRound(ReviewGate gate, string? subject)
+    private void OpenPanelRound(ReviewGate gate, string? subject, IReadOnlyList<string> experts)
     {
         // A new gate, or a human decided after the panel sent the work to them: count the failed rounds again.
         if (gate != PanelGate || PanelEscalated)
@@ -233,7 +256,8 @@ public sealed partial class WorkItem
         PanelGate = gate;
         PanelSubject = subject;
         PanelRound++;
-        PanelDone = PanelExpert.None;
+        PanelRoundExperts = PanelExperts.Join(experts);
+        PanelDone = "";
         PanelWorst = PanelOutcome.Clear;
         PanelEscalated = false;
     }
@@ -277,7 +301,8 @@ public sealed partial class WorkItem
         }
     }
 
-    private const string PassedReason = "The agent panel (security, hosting, coding) found nothing to fix and nothing a human must decide.";
+    private string PassedReason =>
+        $"The agent panel ({string.Join(", ", PanelExperts.Parse(PanelRoundExperts))}) found nothing to fix and nothing a human must decide.";
 
     private Result Pass(ReviewGate gate, Guid by, Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds, DateTime now)
     {

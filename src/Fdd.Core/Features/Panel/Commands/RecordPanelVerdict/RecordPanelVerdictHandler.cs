@@ -13,7 +13,7 @@ internal sealed class RecordPanelVerdictHandler(FddDbContext db, ICurrentUser us
     public async Task<Result<PanelResult>> Handle(RecordPanelVerdictCommand command, CancellationToken ct)
     {
         if (!await guard.IsAgentAsync(ct))
-            return Error.Denied("The panel is three fresh agents. A human decides a gate with its own step: record_decision, confirm_analysis, review_design or record_review_verdict.");
+            return Error.Denied("The panel is for fresh agents. A human decides a gate with its own step: record_decision, confirm_analysis, review_design or record_review_verdict.");
 
         var item = await db.WorkItems
             .AsSplitQuery()

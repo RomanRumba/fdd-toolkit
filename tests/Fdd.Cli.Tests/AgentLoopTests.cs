@@ -156,13 +156,13 @@ public sealed class AgentLoopTests : IAsyncLifetime
         var exit = await _bed.Run("agent", "loop", "--verify", "check all");
 
         Assert.True(exit == 0, _bed.Out.ToString() + _bed.Error);
-        // One feature is finished before the next one starts to build, and a panel of three fresh agents decides each gate.
+        // One feature is finished before the next one starts to build, and fresh agents decide each gate: three of them for code.
         string[] Panel(string title) => [$"{title} panel-security", $"{title} panel-hosting", $"{title} panel-coding"];
         Assert.Equal(
         [
-            "verify", "round", .. Panel("Total"), .. Panel("Receipt"),
-            "Total analyze", .. Panel("Total"), "Total design", .. Panel("Total"), "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
-            "Receipt analyze", .. Panel("Receipt"), "Receipt design", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
+            "verify", "round", "Total panel-general", "Receipt panel-general",
+            "Total analyze", "Total panel-general", "Total design", "Total panel-general", "Total build", .. Panel("Total"), "verify", "Total build", .. Panel("Total"), "verify", "Total complete",
+            "Receipt analyze", "Receipt panel-general", "Receipt design", "Receipt panel-general", "Receipt build", .. Panel("Receipt"), "Receipt build", .. Panel("Receipt"), "verify", "Receipt complete", "round",
         ], _jobs);
         var vision = await Vision();
         Assert.Equal(VisionStatus.Achieved, vision.Status);
@@ -298,7 +298,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
             default:
                 var expert = WorkItem.ExpertOfJob(job);
                 Assert.True(expert is not null, $"Not a job of the stand-in: {job}");
-                Ok(await Send(agent, new RecordPanelVerdictCommand(id, expert.Value, PanelOutcome.Clear, "Checked the change: nothing to fix.")));
+                Ok(await Send(agent, new RecordPanelVerdictCommand(id, expert, PanelOutcome.Clear, "Checked the change: nothing to fix.")));
                 return job;
         }
     }

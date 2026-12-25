@@ -1,3 +1,5 @@
+using Fdd.Core.Domain.WorkItems;
+
 namespace Fdd.Core.Settings;
 
 /// <summary>
@@ -36,6 +38,19 @@ public static class SettingKeys
     public const string AgentsBugs = "agents.bugs";
     public const string AgentsSchema = "agents.schema";
     public const string AgentsMaxReviewRounds = "agents.max-review-rounds";
+    public const string AgentsFeatureExperts = "agents.experts.feature";
+    public const string AgentsAnalysisExperts = "agents.experts.analysis";
+    public const string AgentsDesignExperts = "agents.experts.design";
+    public const string AgentsCodeExperts = "agents.experts.code";
+
+    /// <summary>The setting that names the experts of the agent panel at each review gate.</summary>
+    public static readonly IReadOnlyDictionary<ReviewGate, string> ExpertsOfGate = new Dictionary<ReviewGate, string>
+    {
+        [ReviewGate.Feature] = AgentsFeatureExperts,
+        [ReviewGate.Analysis] = AgentsAnalysisExperts,
+        [ReviewGate.Design] = AgentsDesignExperts,
+        [ReviewGate.Code] = AgentsCodeExperts,
+    };
 
     /// <summary>Every known key, its kind, and its value when nothing has been saved.</summary>
     public static readonly IReadOnlyDictionary<string, SettingDefinition> Definitions =
@@ -72,6 +87,12 @@ public static class SettingKeys
             [AgentsSchema] = new(SettingKind.Boolean, "false"),
             // After this many code reviews that asked for changes, agents stop building the feature: a human takes it.
             [AgentsMaxReviewRounds] = new(SettingKind.Integer, "3", Min: 1, Max: 20),
+            // The experts of the agent panel at each gate, each a fresh agent session. One expert checks all areas before
+            // there is code; the code, the last check before completion, gets one expert for each area.
+            [AgentsFeatureExperts] = new(SettingKind.Experts, PanelExperts.General),
+            [AgentsAnalysisExperts] = new(SettingKind.Experts, PanelExperts.General),
+            [AgentsDesignExperts] = new(SettingKind.Experts, PanelExperts.General),
+            [AgentsCodeExperts] = new(SettingKind.Experts, PanelExperts.Join(PanelExperts.Specialists)),
         };
 
     /// <summary>What each agent setting allows, for refusals and for the agent itself.</summary>
@@ -100,6 +121,8 @@ public enum SettingKind
     /// <summary>A number from 0 to 1.</summary>
     Fraction,
     Choice,
+    /// <summary>Names of panel experts, separated by commas, in the order they are asked.</summary>
+    Experts,
 }
 
 public sealed record SettingDefinition(
@@ -133,6 +156,16 @@ public sealed record SettingDefinition(
                 return match is null
                     ? (null, $"Expected one of: {string.Join(", ", Choices ?? [])}.")
                     : (match, null);
+
+            case SettingKind.Experts:
+                var names = PanelExperts.Parse(value);
+                if (names.Count is 0 or > PanelExperts.MaxPerGate)
+                    return (null, $"Expected 1 to {PanelExperts.MaxPerGate} names of experts, separated by commas, for example security,hosting,coding.");
+                if (names.FirstOrDefault(n => !PanelExperts.IsName(n)) is { } wrong)
+                    return (null, $"\"{wrong}\" is not the name of an expert.");
+                return names.Distinct().Count() == names.Count
+                    ? (PanelExperts.Join(names), null)
+                    : (null, "Name each expert one time.");
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(Kind));

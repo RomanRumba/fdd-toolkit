@@ -13,20 +13,6 @@ public enum ReviewGate
     Code,
 }
 
-/// <summary>The three experts of an agent panel. Flags, so the experts that gave a verdict in a round fit in one value.</summary>
-[Flags]
-public enum PanelExpert
-{
-    None = 0,
-    /// <summary>Looks for new security risks.</summary>
-    Security = 1,
-    /// <summary>Knows how the system is hosted, and looks for changes to that infrastructure.</summary>
-    Hosting = 2,
-    /// <summary>Follows the project's coding setup, and looks for decisions that change the coding structure.</summary>
-    Coding = 4,
-    All = Security | Hosting | Coding,
-}
-
 /// <summary>What one expert found. The worst verdict of a round decides it.</summary>
 public enum PanelOutcome
 {
@@ -43,7 +29,7 @@ public enum PanelStep
 {
     /// <summary>Other experts still give their verdict.</summary>
     Waiting,
-    /// <summary>All three were clear: the gate is passed.</summary>
+    /// <summary>All experts were clear: the gate is passed.</summary>
     Passed,
     /// <summary>An expert found problems: the work goes back to an agent, and a new panel checks it again.</summary>
     SentBack,
@@ -60,11 +46,12 @@ public sealed class PanelVerdict : Entity, IWorkItemPart
 
     private PanelVerdict() { }
 
-    internal PanelVerdict(Guid workItemId, ReviewGate gate, int round, PanelExpert expert, Guid reviewerId, PanelOutcome outcome, string reason)
+    internal PanelVerdict(Guid workItemId, ReviewGate gate, int round, int roundSize, string expert, Guid reviewerId, PanelOutcome outcome, string reason)
     {
         WorkItemId = workItemId;
         Gate = gate;
         Round = round;
+        RoundSize = roundSize;
         Expert = expert;
         ReviewerId = reviewerId;
         Outcome = outcome;
@@ -77,7 +64,11 @@ public sealed class PanelVerdict : Entity, IWorkItemPart
     /// <summary>The panel round on this work item, counted over all gates.</summary>
     public int Round { get; private set; }
 
-    public PanelExpert Expert { get; private set; }
+    /// <summary>How many experts the round has: it is complete with this many verdicts.</summary>
+    public int RoundSize { get; private set; }
+
+    /// <summary>The expert's name, see <see cref="PanelExperts"/>.</summary>
+    public string Expert { get; private set; } = "";
     public Guid ReviewerId { get; private set; }
     public PanelOutcome Outcome { get; private set; }
     public string Reason { get; private set; } = "";

@@ -38,7 +38,7 @@ Edit the wording, or remove a row to stop that message.
 | design-reviewed | the designer | {by} {decision} the design of "{title}". {reason} |
 | code-review-requested | the developers | {by} asks for a code review: "{title}". |
 | code-reviewed | the builder | {by} reviewed the code of "{title}". {reason} |
-| feature-completed | the author | "{title}" is done. |
+| feature-completed | the author; the human project owners when an agent wrote the feature | "{title}" is done. |
 | bug-reported | the developers | New {severity} bug from {by}: "{title}". |
 | bug-ready-to-test | the reporter | "{title}" is fixed. Please check it with your original steps. |
 | bug-question-asked | the reporter | {by} has a question about your bug "{title}": {question} Open your AI agent to answer it. |

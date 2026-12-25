@@ -24,7 +24,7 @@ The work item: $ARGUMENTS
 4. Follow the skill for the job, with the work item id as its argument, under the rules below:
    `analyze` → **analyze**, `design` → **design**, `build` → **build**, `assess` or `fix` → **fix-bug**,
    `complete` → **build**, only its section "Complete", `revise` → **update-feature**, only its section "Revise
-   after a rejection", `panel-security`, `panel-hosting` or `panel-coding` → **panel-review**, with the job too.
+   after a rejection", a job that starts with `panel-` (for example `panel-general` or `panel-security`) → **panel-review**, with the job too.
    (`next_job` names it in `skill`.)
 
 ## 2. Rules while you work alone
@@ -51,13 +51,15 @@ The work item: $ARGUMENTS
   next stage must do or check. The server refuses to end the stage without it. When you stop under a rule here
   without ending the stage, also record a hand-off, so the next agent goes on from where you stopped.
 - **No agent decides a gate alone.** An approval, an analysis confirmation, a design review and a code review are
-  decided by a panel of three fresh agents: security, hosting and coding. The queue gives you one of them as a panel
+  decided by a panel of fresh agents, the experts that the project chose for that gate. The queue gives you one of them as a panel
   job. Never call `record_decision`, `confirm_analysis`, `review_design` or `record_review_verdict`: they are refused
   for agents. When the panel sends work to a human, the queue gives no job for it; leave it.
 - **Problems from a panel.** When the job is `design`, `build`, `analyze` or `revise` again, read the panel's
   comments ("Agent panel, round N") and fix each problem they name. Say in your hand-off how you fixed each one.
-- **Before `submit_for_review`:** build the code and run the tests. Submit only when they pass, and give the result
-  in the summary and in the hand-off. When they fail and you cannot fix them, comment why, `release_job`, and stop.
+- **Before `submit_for_review`:** build the code, run the tests, and do the guideline check of the **build** skill.
+  Submit only when the tests pass, and give the result of both in the summary and in the hand-off. For each task, give the number of
+  new tests that failed before the code existed, and what its guideline check found. Name each rule that
+  the code still does not follow, with the reason: the panel decides about it. When the tests fail and you cannot fix them, comment why, `release_job`, and stop.
 - **Work on a branch.** Commit to the branch you were started on, with the feature's ref in each message. Never push
   to the main branch, and never merge, with one exception: when a comment from `fdd agent loop` tells you to merge
   the vision's branch (`fdd/vis-...`) into your branch, do that. Do not commit the skills folders (`.claude/`, `.agents/`) or
