@@ -10,12 +10,17 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.22.0
 
 Last migration: `AsBuilt`. A downgrade to 0.21.0 deletes the lists of differences between the code and the design.
 
 After the upgrade, a feature that waits for its code review has no such list. `complete_feature` asks for it only when the
 feature is completed.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.22.0, then run
+`fdd update` in each project.
+
+Not tested with a real agent: the automatic start of the analysis, and the list of differences at the end of a build.
 
 ### Added
 - **The records agree with the code at the end of a build.** The code may differ from the design. Before the review,
