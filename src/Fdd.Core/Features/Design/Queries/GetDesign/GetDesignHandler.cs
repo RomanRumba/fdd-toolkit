@@ -42,6 +42,7 @@ internal sealed class GetDesignHandler(FddDbContext db, ICurrentUser user) : IQu
             review is null ? null : new DesignReviewView(review.Decision == ApprovalDecision.Rejected ? "ChangesRequested" : review.Decision.ToString(), reviewer, review.Reason, review.DecidedAt),
             item.Tasks.OrderBy(t => t.Order).Select(t => new TaskView(t.Id, t.Order, t.Title, t.Status, t.CompletedAt)).ToList(),
             changes,
-            item.FeatureFilePath);
+            item.FeatureFilePath,
+            item.AsBuilt);
     }
 }

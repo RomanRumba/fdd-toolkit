@@ -5,6 +5,8 @@ using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Features.Approvals.Commands.RecordDecision;
 using Fdd.Core.Features.Documents.Queries.GetDocumentVersion;
 using Fdd.Core.Features.Settings.Commands.ApplyPreset;
+using Fdd.Core.Features.Settings.Commands.ChangeSetting;
+using Fdd.Core.Features.WorkItems.Commands.AddComment;
 using Fdd.Core.Features.WorkItems.Commands.CancelWorkItem;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.CreateFeature;
@@ -366,6 +368,64 @@ public sealed class AcceptedToAnalysisTests : IAsyncLifetime
 
         _host.ActAs(_dev2);
         Assert.Empty((await _host.Query(new ListSessionStartQuery())).WaitingForAnalysis);
+    }
+
+    [Fact]
+    public async Task An_approved_feature_is_analyzed_automatically_by_a_human_developer()
+    {
+        var id = await AcceptedFeature("Send a reminder to a customer");
+
+        _host.ActAs(_approver); // not a developer
+        Assert.Null((await Summary(id)).AnalyzeNow);
+        Assert.Empty((await _host.Query(new ListSessionStartQuery())).AnalyzeNow!);
+        _host.ActAs(await _host.AddAgent("Build Agent", BuiltInRoles.Developer)); // works from the queue
+        Assert.Null((await Summary(id)).AnalyzeNow);
+
+        _host.ActAs(_dev);
+        Assert.True((await Summary(id)).AnalyzeNow);
+        Assert.Equal([id], (await _host.Query(new ListSessionStartQuery())).AnalyzeNow!);
+
+        await _host.Send(new ClaimJobCommand(id)); // it runs already
+        Assert.Null((await Summary(id)).AnalyzeNow);
+        _host.ActAs(_dev2);
+        Assert.Empty((await _host.Query(new ListSessionStartQuery())).AnalyzeNow!);
+    }
+
+    [Fact]
+    public async Task Automatic_analysis_can_be_turned_off_and_takes_at_most_three_features()
+    {
+        for (var i = 1; i <= 4; i++)
+            await AcceptedFeature($"Print report {i} for a customer");
+
+        _host.ActAs(_dev);
+        var start = await _host.Query(new ListSessionStartQuery());
+        Assert.Equal((4, 3), (start.WaitingForAnalysis.Count, start.AnalyzeNow!.Count));
+
+        _host.ActAs(_owner);
+        await _host.Send(new ChangeSettingCommand(SettingKeys.AnalyzeAutomatically, "false"));
+        _host.ActAs(_dev);
+        start = await _host.Query(new ListSessionStartQuery());
+        Assert.Equal((4, 0), (start.WaitingForAnalysis.Count, start.AnalyzeNow!.Count)); // /analyze still works
+    }
+
+    [Fact]
+    public async Task An_automatic_analysis_that_stopped_starts_again_only_when_the_write_up_changed()
+    {
+        var id = await AcceptedFeature("Send a reminder to a customer");
+        _host.ActAs(_dev);
+        await _host.Send(new AddCommentCommand(id, "Automatic analysis stopped: step 2 does not say who gets the reminder."));
+
+        Assert.Null((await Summary(id)).AnalyzeNow);
+        Assert.Equal([id], (await _host.Query(new ListSessionStartQuery())).WaitingForAnalysis.Select(w => w.Id));
+
+        await _host.Send(new ClaimJobCommand(id));
+        Assert.True((await _host.Send(new RequestClarificationCommand(id, "Who gets the reminder?", null))).IsSuccess);
+        _host.Clock.Now = _host.Clock.Now.AddMinutes(1);
+        _host.ActAs(_author);
+        Assert.True((await _host.Send(new ResolveClarificationCommand(id, "# Send a reminder\n\nThe customer gets it.", false))).IsSuccess);
+
+        _host.ActAs(_dev);
+        Assert.True((await Summary(id)).AnalyzeNow);
     }
 
     [Fact]

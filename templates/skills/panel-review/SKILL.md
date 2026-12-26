@@ -122,7 +122,7 @@ was not added for the vision), and also when the vision is `Achieved`. Quote the
 - `Analysis`: a missed class or dependency, a wrong owner, a schema change that is missing or too large.
 - `Design`: a step that does not meet a requirement, a task list without tests, a task for code whose tests are in a different task, a departure from a recorded decision.
 - `Code`: do the checks of the **review** skill, sections 2 to 4: behaviour that the use case asks for and the code
-  does not do, departures from the design, broken rules, missing or weak tests, schema changes that do not match.
+  does not do, records (`asBuilt`, the feature file) that do not agree with the code, broken rules, missing or weak tests, schema changes that do not match.
   Record each finding with `record_findings` (source `review`, with a severity and evidence). There are problems
   when a `critical` or `major` finding remains.
 

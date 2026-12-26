@@ -290,7 +290,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
                     foreach (var task in build.Value.Tasks.Where(t => t.Status != WorkItemTaskStatus.Done))
                         Ok(await Send(agent, new UpdateTaskCommand(id, task.Id, WorkItemTaskStatus.Done)));
                 }
-                Ok(await Send(agent, new SubmitForReviewCommand(id, "Done.")));
+                Ok(await Send(agent, new SubmitForReviewCommand(id, "Done.", "None.")));
                 return job;
             case "complete":
                 Ok(await Send(agent, new ConfirmCompletionCommand(id, "# Final")));

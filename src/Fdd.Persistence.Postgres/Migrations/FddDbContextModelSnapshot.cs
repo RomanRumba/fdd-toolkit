@@ -1137,6 +1137,9 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Property<int>("ApprovalRound")
                         .HasColumnType("integer");
 
+                    b.Property<string>("AsBuilt")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uuid");
 

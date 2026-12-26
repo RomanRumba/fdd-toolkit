@@ -14,6 +14,7 @@ public sealed record GetBuildQuery(Guid WorkItemId) : IQuery<Result<BuildView>>;
 /// <param name="ReviewByFreshAgent">
 /// The review is pending and no other developer is in the project: the builder starts a fresh agent with /review to do it.
 /// </param>
+/// <param name="AsBuilt">How the code differs from the analysis and the design, or "none"; null before the first submission.</param>
 public sealed record BuildView(
     Guid WorkItemId,
     string Ref,
@@ -27,4 +28,5 @@ public sealed record BuildView(
     bool CanComplete,
     string? FeatureFilePath,
     IReadOnlyList<SchemaChangeView> SchemaChanges,
-    bool ReviewByFreshAgent = false);
+    bool ReviewByFreshAgent = false,
+    string? AsBuilt = null);

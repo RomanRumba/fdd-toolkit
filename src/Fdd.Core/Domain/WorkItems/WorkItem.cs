@@ -89,6 +89,16 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// <summary>The builder's summary for the reviewer: what changed and where.</summary>
     public string? ReviewSummary { get; private set; }
 
+    /// <summary>
+    /// How the built code differs from the analysis and the design, with the reasons, or "none". The code may change during
+    /// the build; this keeps the record true. <see cref="DesignApproach"/> stays as it was designed.
+    /// </summary>
+    public string? AsBuilt { get; private set; }
+
+    public const string AsBuiltMissing =
+        "Say how the code differs from the analysis and the design, and why (asBuilt), or \"none\". " +
+        "First correct the feature file, so its sections describe the code that was built.";
+
     public Guid? CompletedById { get; private set; }
     public DateTime? CompletedAt { get; private set; }
 
@@ -901,9 +911,9 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
 
     /// <summary>
     /// Sends the built code for review by a fresh agent, when the project reviews code before completion. Every task
-    /// must be done or skipped. Needs tasks and approvals loaded.
+    /// must be done or skipped, and the builder says how the code differs from the design. Needs tasks and approvals loaded.
     /// </summary>
-    public Result SubmitForReview(Guid by, string summary, ProjectSettings settings, DateTime now)
+    public Result SubmitForReview(Guid by, string summary, string asBuilt, ProjectSettings settings, DateTime now)
     {
         if (!settings.CodeReviewBeforeCompletion)
             return Error.Conflict("This project does not review code before completion: confirm completion instead.");
@@ -911,6 +921,8 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
             return Error.Conflict($"Only a feature in build is sent for review; this one is {Status}.");
         if (OpenTasks() is { Count: > 0 } open)
             return Error.Invalid($"Finish or skip every task first. Open: {string.Join("; ", open.Select(t => $"{t.Order}. {t.Title}"))}.");
+        if (string.IsNullOrWhiteSpace(asBuilt))
+            return Error.Invalid(AsBuiltMissing);
 
         var moved = ChangeStatus(WorkItemStatus.InReview, by);
         if (!moved.IsSuccess)
@@ -921,6 +933,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         SubmittedForReviewById = by;
         SubmittedForReviewAt = now;
         ReviewSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim();
+        AsBuilt = asBuilt.Trim();
         ClearClaim();
         Raise(new CodeReviewRequested(Id, ProjectId, by, string.IsNullOrWhiteSpace(summary) ? null : summary.Trim()));
         return Result.Ok();
@@ -986,9 +999,10 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// <summary>
     /// A developer confirms the feature is done: the review passed (when the project requires one) or every task is done.
     /// The feature file's final content is archived as the last document version, and the file leaves the source tree.
-    /// Needs tasks, approvals and the latest document loaded.
+    /// The record of the build that was reviewed stays, unless <paramref name="asBuilt"/> replaces it. A build that was not
+    /// submitted for a review has none yet, so it is required then. Needs tasks, approvals and the latest document loaded.
     /// </summary>
-    public Result Complete(Guid by, string finalContent, ProjectSettings settings, DateTime now)
+    public Result Complete(Guid by, string finalContent, string? asBuilt, ProjectSettings settings, DateTime now)
     {
         if (Type != WorkItemType.Feature)
             return Error.Conflict("Only features are completed this way.");
@@ -1007,6 +1021,9 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         }
         if (string.IsNullOrWhiteSpace(finalContent))
             return Error.Invalid("Send the feature file's final content; it is archived when the file leaves the repo.");
+        // In build, a record on the feature is of an earlier submission that went back to build.
+        if (string.IsNullOrWhiteSpace(asBuilt) && (AsBuilt is null || Status == WorkItemStatus.InBuild))
+            return Error.Invalid(AsBuiltMissing);
 
         AddVersion(finalContent, by);
         _documents.MaxBy(d => d.Version)!.MarkFinal();
@@ -1015,6 +1032,8 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         if (!moved.IsSuccess)
             return moved;
         FeatureFilePath = null;
+        if (!string.IsNullOrWhiteSpace(asBuilt))
+            AsBuilt = asBuilt.Trim();
         CompletedById = by;
         CompletedAt = now;
         ClearClaim();

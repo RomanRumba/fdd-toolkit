@@ -20,7 +20,7 @@ what to run:
 | yourBlockedFeatures | read who rejected it and why in `get_work_item` (`rejections`); then update the feature (`/update-feature <id>`) or close it |
 | yourDrafts | `/new-feature` to resume the interview |
 | yourClaims | continue the job; the claim expires at the time shown |
-| waitingForAnalysis | `/pick-up-feature <id>`, then `/analyze <id>`; mention items marked stale |
+| waitingForAnalysis | `/analyze <id>`; mention items marked stale. For the ids in `analyzeNow`, say that you analyze them now |
 | analysesToConfirm | review with `get_analysis`, then confirm; when the note says so, decide in the same step whether it touches the core system |
 | notInAFeatureSet | `/features-list`: place each in a feature set, so progress shows it in its subject area |
 | readyForDesign | `/design <id>`, highest priority first (features without a priority come last) |
@@ -55,4 +55,7 @@ For project owners, senior developers and the CEO, also call `get_progress` and 
 percentage, and any **late** feature sets by name (suggest `/progress` for more). Leave the line out when nothing is
 late and the user did not ask about progress.
 
-Do not start any of the work yourself. Ask the user what they want to do first.
+**Automatic analysis**: for the features in `analyzeNow`, follow the section "Automatic start" of the **analyze** skill. Do it
+after you answered the user, in a subagent.
+
+Do not start any other work yourself. Ask the user what they want to do first.

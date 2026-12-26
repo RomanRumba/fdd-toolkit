@@ -75,7 +75,7 @@ public sealed class FeatureSetTests : IAsyncLifetime
         var building = Feature(await Report(details: true), id);
         Assert.Equal((44, 2, 2), (building.Percent, building.TasksDone, building.TasksTotal)); // milestones count, not tasks
 
-        await _host.Send(new SubmitForReviewCommand(id, "Done."));
+        await _host.Send(new SubmitForReviewCommand(id, "Done.", "None."));
         await AssertProgress(id, 89, FddMilestone.CodeInspection);     // + code
 
         _host.ActAs(_dev2);
@@ -110,7 +110,7 @@ public sealed class FeatureSetTests : IAsyncLifetime
             await _host.Send(new UpdateTaskCommand(id, task.Id, WorkItemTaskStatus.Done));
         await AssertProgress(id, 98, FddMilestone.PromoteToBuild);     // 86 of 87; every task done, no review
 
-        await _host.Send(new ConfirmCompletionCommand(id, "# Final"));
+        await _host.Send(new ConfirmCompletionCommand(id, "# Final", "None."));
         var done = Feature(await Report(details: true), id);
         Assert.Equal((100, (FddMilestone?)null), (done.Percent, done.Next));
         Assert.DoesNotContain(FddMilestone.DesignInspection, done.Reached.Keys); // left out, not "reached"

@@ -18,6 +18,7 @@ using Fdd.Core.Features.Classes.Commands.AddEntry;
 using Fdd.Core.Features.Classes.Commands.CreateClass;
 using Fdd.Core.Features.Design.Commands.ReviewDesign;
 using Fdd.Core.Features.Design.Commands.SaveDesign;
+using Fdd.Core.Features.Design.Queries.GetDesign;
 using Fdd.Core.Features.Documents.Queries.GetDocumentVersion;
 using Fdd.Core.Features.People.Commands.AssignRole;
 using Fdd.Core.Features.People.Commands.RemoveRole;
@@ -107,11 +108,11 @@ public sealed class BuildTests : IAsyncLifetime
     {
         var id = await Building("Apply a discount to an order");
 
-        var early = await _host.Send(new SubmitForReviewCommand(id, "Discounts."));
+        var early = await _host.Send(new SubmitForReviewCommand(id, "Discounts.", "None."));
         Assert.Contains("Open:", early.Error!.Message);
 
         await FinishTasks(id);
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "OrderTotals applies the rate."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "OrderTotals applies the rate.", "None."))).IsSuccess);
         var build = await Build(id);
         Assert.Equal((WorkItemStatus.InReview, CodeReviewState.Pending, "OrderTotals applies the rate."), (build.Status, build.Review, build.ReviewSummary));
 
@@ -138,7 +139,7 @@ public sealed class BuildTests : IAsyncLifetime
         Assert.Contains("asked for changes", work.Note);
 
         _host.Clock.Now = _host.Clock.Now.AddHours(1);
-        await _host.Send(new SubmitForReviewCommand(id, "Rounding tests added."));
+        await _host.Send(new SubmitForReviewCommand(id, "Rounding tests added.", "None."));
         _host.ActAs(_dev2);
         await _host.Send(new RecordReviewVerdictCommand(id, true, null));
         Assert.Equal(CodeReviewState.Passed, (await Build(id)).Review);
@@ -200,13 +201,70 @@ public sealed class BuildTests : IAsyncLifetime
         await _host.Send(new ChangeSettingCommand(SettingKeys.CodeReviewBeforeCompletion, "false"));
         var id = await Building("Apply a discount to an order");
 
-        Assert.Equal(ErrorKind.Conflict, (await _host.Send(new SubmitForReviewCommand(id, "x"))).Error?.Kind);
+        Assert.Equal(ErrorKind.Conflict, (await _host.Send(new SubmitForReviewCommand(id, "x", "None."))).Error?.Kind);
         Assert.Contains("Open:", (await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).Error!.Message);
 
         await FinishTasks(id);
         Assert.True((await Build(id)).CanComplete);
-        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).IsSuccess);
+        Assert.Contains("asBuilt", (await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).Error!.Message);
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final", "The rate is on the line, not on the order: refunds need it."))).IsSuccess);
+        Assert.StartsWith("The rate is on the line", (await Build(id)).AsBuilt);
         Assert.True(await _host.Db(db => db.OutboxMessages.AnyAsync(m => m.Type == "StatusChanged" && m.Payload.Contains("\"to\":\"Completed\""), Ct)));
+    }
+
+    [Fact]
+    public async Task The_builder_says_how_the_code_differs_from_the_design_before_the_review()
+    {
+        var id = await Building("Apply a discount to an order");
+        await FinishTasks(id);
+
+        var refused = await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "  "));
+        Assert.Equal(ErrorKind.Invalid, refused.Error?.Kind);
+        Assert.Contains("asBuilt", refused.Error!.Message);
+        Assert.Equal(WorkItemStatus.InBuild, (await Build(id)).Status);
+
+        const string differences = "Two methods in place of one, because their messages differ.";
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", differences))).IsSuccess);
+        Assert.Equal(differences, (await Build(id)).AsBuilt);
+        var design = (await _host.Query(new GetDesignQuery(id))).Value;
+        Assert.Equal(("Approach.", differences), (design.Approach, design.AsBuilt)); // the design stays as it was approved
+
+        _host.ActAs(_dev2);
+        await _host.Send(new RecordReviewVerdictCommand(id, true, null));
+        _host.ActAs(_dev);
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).IsSuccess);
+        Assert.Equal(differences, (await Build(id)).AsBuilt); // what was reviewed stays when completion gives nothing new
+    }
+
+    [Fact]
+    public async Task A_record_of_an_earlier_submission_does_not_count_for_a_build_that_came_back()
+    {
+        var id = await Submitted("Apply a discount to an order");
+        _host.ActAs(_dev2);
+        await _host.Send(new RecordReviewVerdictCommand(id, false, "Round half up."));
+        _host.ActAs(_owner);
+        await _host.Send(new ChangeSettingCommand(SettingKeys.CodeReviewBeforeCompletion, "false"));
+
+        _host.ActAs(_dev);
+        Assert.Contains("asBuilt", (await _host.Send(new ConfirmCompletionCommand(id, "# Final"))).Error!.Message);
+        Assert.True((await _host.Send(new ConfirmCompletionCommand(id, "# Final", "Rounds half up."))).IsSuccess);
+        Assert.Equal("Rounds half up.", (await Build(id)).AsBuilt);
+    }
+
+    [Fact]
+    public async Task Schema_changes_that_became_different_in_the_build_replace_the_unapplied_ones()
+    {
+        var id = await Building("Apply a discount to an order", new ProposedSchemaChange(_order, "Add Order.DiscountRate", SchemaImpact.Small));
+        await FinishTasks(id);
+
+        var unknown = await _host.Send(new SubmitForReviewCommand(id, "x", "x", [new(Guid.NewGuid(), "Add X", SchemaImpact.Small)]));
+        Assert.Equal(ErrorKind.Invalid, unknown.Error?.Kind);
+        Assert.Equal("Add Order.DiscountRate", Assert.Single((await Build(id)).SchemaChanges).Description);
+
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "The rate is on the line.",
+            [new(_order, "Add OrderLine.DiscountRate", SchemaImpact.Medium)]))).IsSuccess);
+        var change = Assert.Single((await Build(id)).SchemaChanges);
+        Assert.Equal(("Add OrderLine.DiscountRate", SchemaChangeStatus.Confirmed), (change.Description, change.Status));
     }
 
     [Fact]
@@ -247,7 +305,7 @@ public sealed class BuildTests : IAsyncLifetime
         Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
         await FinishTasks(id);
         await _host.Handoff(id, "build");
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."))).IsSuccess);
         _host.ActAs(_dev2);
         Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
 
@@ -292,7 +350,7 @@ public sealed class BuildTests : IAsyncLifetime
             Assert.True((await _host.Send(new ClaimJobCommand(id))).IsSuccess);
             await FinishTasks(id);
             await _host.Handoff(id, "build");
-            Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass."))).IsSuccess);
+            Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."))).IsSuccess);
             _host.ActAs(_dev2);
             Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, true, null))).IsSuccess);
             return id;
@@ -306,7 +364,7 @@ public sealed class BuildTests : IAsyncLifetime
         _host.ActAs(_dev);
         await _host.Send(new ClaimJobCommand(id));
         await FinishTasks(id);
-        await _host.Send(new SubmitForReviewCommand(id, "Tests pass."));
+        await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."));
         Assert.Equal(ErrorKind.Conflict, (await _host.Send(new ReturnToBuildCommand(id, "Conflict."))).Error?.Kind); // not reviewed yet
         _host.ActAs(_dev2);
         await _host.Send(new RecordReviewVerdictCommand(id, true, null));
@@ -316,7 +374,7 @@ public sealed class BuildTests : IAsyncLifetime
         var build = await Build(id);
         Assert.Equal((WorkItemStatus.InBuild, CodeReviewState.ChangesRequested), (build.Status, build.Review));
         Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed.", "None."))).IsSuccess);
     }
 
     [Fact]
@@ -357,7 +415,7 @@ public sealed class BuildTests : IAsyncLifetime
         await _host.Send(new ClaimJobCommand(id));
         await FinishTasks(id);
         await _host.Handoff(id, "build");
-        await _host.Send(new SubmitForReviewCommand(id, "Tests pass."));
+        await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."));
         _host.ActAs(_dev2);
         Assert.True((await _host.Send(new RecordReviewVerdictCommand(id, false, "Rounding is wrong."))).IsSuccess);
 
@@ -478,7 +536,7 @@ public sealed class BuildTests : IAsyncLifetime
     {
         var id = await Building(title, changes);
         await FinishTasks(id);
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Done."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Done.", "None."))).IsSuccess);
         return id;
     }
 

@@ -1137,6 +1137,9 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<int>("ApprovalRound")
                         .HasColumnType("int");
 
+                    b.Property<string>("AsBuilt")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uniqueidentifier");
 

@@ -47,7 +47,11 @@ changes not in the diff), say so as a finding.
 ## 4. Look for
 
 - Behaviour the use case or requirements ask for that the code does not do, or does differently.
-- Departures from the design that nobody recorded as a decision.
+- Records that do not describe the code. The code may differ from the design, but `asBuilt` (`get_build`) must name each
+  difference with its reason, and the feature file and the recorded schema changes must agree with the code. A difference
+  that nobody recorded is `major` when a developer who reads the record would do the wrong thing, else `minor`.
+- A difference that is not a good one: it breaks a requirement, a rule or a recorded decision. Its place in the list does
+  not excuse it.
 - Breaches of the coding rules or restrictions.
 - Missing or weak tests for the changed behaviour, and edge cases from the analysis left untested.
 - Schema changes in code that do not match the recorded schema changes; migrations applied by code to a real

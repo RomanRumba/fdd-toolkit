@@ -14,6 +14,7 @@ public static class SettingKeys
     public const string ConfirmAnalysisResults = "gates.confirm-analysis-results";
     public const string DbaSignOffOnLargeSchemaChanges = "gates.dba-sign-off-on-large-schema-changes";
     public const string CodeReviewBeforeCompletion = "gates.code-review-before-completion";
+    public const string AnalyzeAutomatically = "analysis.automatic";
     public const string CriticizeAfterAnalyze = "analysis.criticize-after-analyze";
     public const string ExternalSyncWinner = "sync.winner";
     public const string ClassKnowledgeWindowDays = "classes.knowledge-window-days";
@@ -62,7 +63,9 @@ public static class SettingKeys
             [ConfirmAnalysisResults] = new(SettingKind.Boolean, "true"),
             [DbaSignOffOnLargeSchemaChanges] = new(SettingKind.Boolean, "true"),
             [CodeReviewBeforeCompletion] = new(SettingKind.Boolean, "true"),
-            [CriticizeAfterAnalyze] = new(SettingKind.Boolean, "false"),
+            // An approved feature is analyzed, and its analysis criticized, without anyone asking for it.
+            [AnalyzeAutomatically] = new(SettingKind.Boolean, "true"),
+            [CriticizeAfterAnalyze] = new(SettingKind.Boolean, "true"),
             [ExternalSyncWinner] = new(SettingKind.Choice, "toolkit", Choices: ["toolkit", "external"]),
             [ClassKnowledgeWindowDays] = new(SettingKind.Integer, "14", Min: 1, Max: 365),
             [CoreHighCutoff] = new(SettingKind.Fraction, "0.7"),

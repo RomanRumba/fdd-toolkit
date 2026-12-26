@@ -19,7 +19,8 @@ public sealed class BuildTools(IDispatcher dispatcher)
     [McpServerTool(Name = "get_build", Title = "Where a build stands", ReadOnly = true, Idempotent = true)]
     [Description(
         "Where the build of a feature stands: the reference commit messages must carry (ref, e.g. FDD-1a2b3c4d), the " +
-        "tasks with progress, the code review state, the builder's summary for the reviewer, whether it can be " +
+        "tasks with progress, the code review state, the builder's summary for the reviewer, how the code differs from the " +
+        "design (asBuilt), whether it can be " +
         "completed, and its schema changes.")]
     public async Task<CallToolResult> GetBuild(
         [Description("The work item id.")] Guid workItemId,
@@ -63,13 +64,20 @@ public sealed class BuildTools(IDispatcher dispatcher)
     [McpServerTool(Name = "submit_for_review", Title = "Send the built code for review")]
     [Description(
         "When every task is done or skipped, sends the built code for review by a fresh agent (when the project reviews " +
-        "code before completion). The summary tells the reviewer what changed and where. Developers only.")]
+        "code before completion). The summary tells the reviewer what changed and where. The code may differ from the design: " +
+        "before this call, correct the feature file so it describes the code that was built, and give the differences in " +
+        "asBuilt. The reviewer checks them. Developers only.")]
     public async Task<CallToolResult> SubmitForReview(
         [Description("The work item id.")] Guid workItemId,
         [Description("What changed and where, for the reviewer.")] string summary,
+        [Description("Each difference between the code and the analysis or the design, with its reason, over the whole feature; or 'none'.")] string asBuilt,
+        [Description("The schema changes as built, only when they differ from the recorded ones: they replace the unapplied ones. Omit to keep them.")] SchemaChangeArg[]? schemaChanges = null,
         CancellationToken ct = default)
     {
-        var submitted = await dispatcher.Send(new SubmitForReviewCommand(workItemId, summary), ct);
+        var changes = DesignTools.ParseSchemaChanges(schemaChanges);
+        if (!changes.IsSuccess)
+            return ToolResults.Fail(changes.Error);
+        var submitted = await dispatcher.Send(new SubmitForReviewCommand(workItemId, summary, asBuilt, changes.Value), ct);
         return submitted.IsSuccess ? ToolResults.From(await dispatcher.Query(new GetBuildQuery(workItemId), ct)) : ToolResults.Fail(submitted.Error);
     }
 
@@ -119,7 +127,8 @@ public sealed class BuildTools(IDispatcher dispatcher)
         "yet applied to the real database. Developers only.")]
     public async Task<CallToolResult> CompleteFeature(
         [Description("The work item id.")] Guid workItemId,
-        [Description("The feature file's final content, archived when the file leaves the repo.")] string finalContent,
+        [Description("The feature file's final content, archived when the file leaves the repo. It describes the code that was built.")] string finalContent,
+        [Description("Each difference between the code and the analysis or the design, with its reason; or 'none'. Required when the code was not submitted for a review. After a review, give the whole list again only when a fix changed it.")] string? asBuilt = null,
         CancellationToken ct = default) =>
-        ToolResults.From(await dispatcher.Send(new ConfirmCompletionCommand(workItemId, finalContent), ct));
+        ToolResults.From(await dispatcher.Send(new ConfirmCompletionCommand(workItemId, finalContent, asBuilt), ct));
 }

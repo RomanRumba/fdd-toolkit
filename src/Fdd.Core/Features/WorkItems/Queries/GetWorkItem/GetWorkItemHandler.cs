@@ -1,11 +1,12 @@
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.Analysis;
 using Fdd.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.WorkItems.Queries.GetWorkItem;
 
-internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user)
+internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user, TimeProvider clock)
     : IQueryHandler<GetWorkItemQuery, Result<WorkItemSummary>>
 {
     public async Task<Result<WorkItemSummary>> Handle(GetWorkItemQuery query, CancellationToken ct)
@@ -45,6 +46,9 @@ internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user)
             .Select(d => new Rejection(d.DecidedById is { } by && names.TryGetValue(by, out var name) ? name : "unknown", d.Reason ?? ""))
             .ToList();
 
+        var analyzeNow = row is { Type: WorkItemType.Feature, Status: WorkItemStatus.Accepted }
+            && (await AutomaticAnalysis.FindAsync(db, user, clock.GetUtcNow().UtcDateTime, ct, only: row.Id)).Count > 0;
+
         return new WorkItemSummary(
             row.Id, WorkItem.RefFor(row.Id), row.Type, row.Title, row.Status, row.AuthorId, row.RelatedFeatureId, row.Priority, row.Severity,
             row.TouchesCoreSystem, row.IsStale, row.FeatureFilePath, row.ClaimedById, row.ClaimExpiresAt, row.ApprovalRound,
@@ -56,6 +60,7 @@ internal sealed class GetWorkItemHandler(FddDbContext db, ICurrentUser user)
             LatestVersion: versions.Count == 0 ? null : versions.Max(v => v.Version),
             ApprovedVersion: versions.Where(v => v.IsApprovedVersion).Select(v => (int?)v.Version).Max(),
             PreviousRoundRejections: RejectionsIn(row.ApprovalRound - 1),
-            DeliveredIn: row.DeliveredIn);
+            DeliveredIn: row.DeliveredIn,
+            AnalyzeNow: analyzeNow ? true : null);
     }
 }

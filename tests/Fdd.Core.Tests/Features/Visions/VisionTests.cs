@@ -20,6 +20,7 @@ using Fdd.Core.Features.WorkItems.Commands.CreateFeature;
 using Fdd.Core.Features.WorkItems.Commands.SaveDraft;
 using Fdd.Core.Features.WorkItems.Commands.SubmitFeature;
 using Fdd.Core.Features.WorkItems.Queries.FindNextJob;
+using Fdd.Core.Features.WorkItems.Queries.ListSessionStart;
 using Fdd.Core.Settings;
 
 namespace Fdd.Core.Tests.Features.Visions;
@@ -164,6 +165,7 @@ public sealed class VisionTests : IAsyncLifetime
         Assert.True((await _host.Send(new RecordDecisionCommand(ofAgent, ApprovalDecision.Approved, null))).IsSuccess);
         var ofHuman = await Submitted("Print a receipt", 2);
         Assert.Equal(2, (await View()).Features.Count(f => f.Status == WorkItemStatus.Accepted));
+        Assert.Empty((await _host.Query(new ListSessionStartQuery())).AnalyzeNow!); // the loop analyzes them on its own branch
         await _host.Send(new ClaimJobCommand(ofHuman));
         Assert.False((await _host.Send(Analysis(ofHuman, order))).Value.AwaitingConfirmation);
         Assert.False((await _host.Send(new SaveDesignCommand(ofHuman, "Approach.", ["Write it"], null))).Value.ReviewRequired);

@@ -32,7 +32,7 @@ internal sealed class ConfirmCompletionHandler(FddDbContext db, ICurrentUser use
 
         var file = item.FeatureFilePath;
         var settings = await db.LoadSettingsAsync(user.ProjectId, ct);
-        var completed = item.Complete(user.PersonId, command.FinalContent ?? "", settings, clock.GetUtcNow().UtcDateTime);
+        var completed = item.Complete(user.PersonId, command.FinalContent ?? "", command.AsBuilt, settings, clock.GetUtcNow().UtcDateTime);
         if (!completed.IsSuccess)
             return completed.Error;
 

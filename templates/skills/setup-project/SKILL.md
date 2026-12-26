@@ -143,7 +143,7 @@ Then check the best practices as above, against the rules that you found:
    dba-admin, project-owner.
 8. **Rules**: `get_settings` shows the current values (from the preset chosen at init). Ask the rule questions the
    developer wants to revisit (how many approvals, 0 for none; design and code review, DBA sign-off,
-   confirmations, sync winner, knowledge window, core cutoffs) and change them with `change_setting`, or switch
+   confirmations, automatic analysis and criticism, sync winner, knowledge window, core cutoffs) and change them with `change_setting`, or switch
    preset with `apply_preset`.
    If AI agents will work on the project on their own, add each one with `add_person` and `agent: true` (an email
    of its own, such as builder-1@agents.local, and the roles it needs). Then go through the `agents.*` settings

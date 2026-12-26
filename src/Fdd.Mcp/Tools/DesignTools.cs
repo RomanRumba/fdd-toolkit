@@ -28,22 +28,29 @@ public sealed class DesignTools(IDispatcher dispatcher)
         [Description("Refined schema changes, replacing the analysis's unapplied ones. Omit to keep the analysis's.")] SchemaChangeArg[]? schemaChanges = null,
         CancellationToken ct = default)
     {
-        List<ProposedSchemaChange>? changes = null;
-        if (schemaChanges is not null)
-        {
-            changes = [];
-            foreach (var change in schemaChanges)
-            {
-                if (!Enum.TryParse<SchemaImpact>(change.Impact?.Trim(), ignoreCase: true, out var impact) || int.TryParse(change.Impact, out _))
-                    return ToolResults.Fail(Error.Invalid("A schema change's impact is 'none', 'small', 'medium' or 'large'."));
-                changes.Add(new ProposedSchemaChange(change.ClassId, change.Description ?? "", impact));
-            }
-        }
+        var changes = ParseSchemaChanges(schemaChanges);
+        if (!changes.IsSuccess)
+            return ToolResults.Fail(changes.Error);
 
-        var saved = await dispatcher.Send(new SaveDesignCommand(workItemId, approach, tasks ?? [], changes), ct);
+        var saved = await dispatcher.Send(new SaveDesignCommand(workItemId, approach, tasks ?? [], changes.Value), ct);
         return saved.IsSuccess
             ? ToolResults.From(await dispatcher.Query(new GetDesignQuery(workItemId), ct))
             : ToolResults.Fail(saved.Error);
+    }
+
+    /// <summary>The refined schema changes, or null when none were given: then the recorded ones stay.</summary>
+    internal static Result<List<ProposedSchemaChange>?> ParseSchemaChanges(SchemaChangeArg[]? args)
+    {
+        if (args is null)
+            return (List<ProposedSchemaChange>?)null;
+        var changes = new List<ProposedSchemaChange>();
+        foreach (var change in args)
+        {
+            if (!Enum.TryParse<SchemaImpact>(change.Impact?.Trim(), ignoreCase: true, out var impact) || int.TryParse(change.Impact, out _))
+                return Error.Invalid("A schema change's impact is 'none', 'small', 'medium' or 'large'.");
+            changes.Add(new ProposedSchemaChange(change.ClassId, change.Description ?? "", impact));
+        }
+        return changes;
     }
 
     [McpServerTool(Name = "review_design", Title = "Review a feature's design")]

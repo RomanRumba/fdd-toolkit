@@ -49,7 +49,8 @@ or why it does not fit now.
 
 Call `record_decision` with their decision and reason. The result shows the feature's status:
 
-- `Accepted`: the approval rules are met. Developers pick it up for analysis.
+- `Accepted`: the approval rules are met. With `analyzeNow: true` in the result, analyze it now: follow the section
+  "Automatic start" of the **analyze** skill. Otherwise the analysis starts in a developer's next session.
 - `WaitingForApproval`: more approvals are needed, or a rejection is blocking it. Say which, using the approval
   counts in the result.
 

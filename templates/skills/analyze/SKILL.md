@@ -113,7 +113,36 @@ analysis decided about its class, linked to the work item. Those entries stay pr
 If the feature is in no feature set, call `get_progress` and name the set it fits best, or a new one, with one line
 of reason. A project owner or senior developer places it (`/features-list`); do not place it yourself.
 
-Finally, check `get_settings`: when `analysis.criticize-after-analyze` is `true`, start a **fresh** subagent with
-the **criticize** skill and the feature id, and report its findings (if you cannot start a subagent, tell the
-developer to run /criticize in a new session). Otherwise, tell the developer they can run
+Finally, check `get_settings`: when `analysis.criticize-after-analyze` is `true` (the default), start a **fresh** subagent
+with the **criticize** skill and the feature id, before you ask for the confirmation, and report its findings (if you cannot
+start a subagent, tell the developer to run /criticize in a new session). Otherwise, tell the developer they can run
 /criticize to have the analysis checked.
+
+## Automatic start
+
+When the setting `analysis.automatic` is on (the default), an approved feature is analyzed and criticized without anyone
+asking. `session_start` names the features in `analyzeNow`; `get_work_item`, `record_decision` and `submit_feature` show
+`analyzeNow: true` for one feature. The conversation that sees it does this:
+
+1. Tell the user in one line, for example: "I analyze FDD-1a2b3c4d in the background. Say stop if you do not want this."
+   Do not wait for an answer. Go on with what the user asked.
+2. When a merge or a rebase is in progress in the repository, do not start: say so in one line.
+3. Start one subagent (in the background when your client can), with this task. With more than one feature, one after
+   another, never at the same time: they write to the same working tree.
+
+   > Follow the analyze skill for the work item `<id>`, started automatically: nobody answers you.
+   > - Where the skill tells you to ask, do not ask. Leave out `touchesCoreSystem` when the core is unsure, and never call
+   >   `confirm_analysis` or `request_clarification`.
+   > - Do not run the criticize skill: the caller does.
+   > - Commit only the feature file (`git add <file>`, then `git commit -- <file>`). Never switch the branch.
+   > - When you cannot finish (the feature is too vague, or something fails), call `add_comment` with a text that starts
+   >   with "Automatic analysis stopped:" and says why and what is missing. Then call `release_job`, and stop.
+   > - Report the summary of section 7 and what a developer must decide.
+
+4. When the analysis is saved and `analysis.criticize-after-analyze` is on, start a second, **fresh** subagent with the
+   **criticize** skill and the id. It must not be the one that wrote the analysis.
+5. Show the user the summary and the findings together. Then ask what waits: to confirm the analysis, to decide about the
+   core, or, when the analysis stopped, whether to send the feature back (step 3 of **/pick-up-feature**).
+
+When you cannot start a subagent, do not do the analysis in this conversation without asking: offer `/analyze <id>`.
+A stopped analysis starts automatically again only when the write-up changes. The user can run `/analyze` at any time.

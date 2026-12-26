@@ -1,6 +1,7 @@
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.Analysis;
 using Fdd.Core.Persistence;
 using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -356,6 +357,7 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
             escalated.Take(MaxPerList).ToList(),
             agentWorkToConfirm.Take(MaxPerList).ToList(),
             agentsAtWork,
-            humanReviews);
+            humanReviews,
+            await AutomaticAnalysis.FindAsync(db, user, now, ct));
     }
 }

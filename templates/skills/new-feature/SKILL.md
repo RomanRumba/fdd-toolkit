@@ -98,6 +98,7 @@ call `submit_feature`.
 
 The result shows the status. Tell the stakeholder that the feature is accepted, or that it is waiting for approval,
 by whom, and that approvers see it when they next start a session with their agent, and can use /approve-feature.
+When the result has `analyzeNow: true`, follow the section "Automatic start" of the **analyze** skill.
 
 ## Rules
 

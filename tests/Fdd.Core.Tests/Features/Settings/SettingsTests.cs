@@ -22,7 +22,8 @@ public sealed class SettingsTests
         Assert.Equal(1, settings.MinimumApprovals);
         Assert.Equal(14, settings.ClassKnowledgeWindowDays);
         Assert.Equal(0.7, settings.CoreHighCutoff);
-        Assert.False(settings.CriticizeAfterAnalyze);
+        Assert.True(settings.AnalyzeAutomatically);
+        Assert.True(settings.CriticizeAfterAnalyze);
     }
 
     [Fact]

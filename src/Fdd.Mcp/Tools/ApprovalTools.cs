@@ -16,7 +16,8 @@ public sealed class ApprovalTools(IDispatcher dispatcher)
     [Description(
         "Records your decision on a feature waiting for approval. You can change your vote while the round is open. " +
         "A rejection needs a reason and blocks acceptance until it is changed. " +
-        "When the project's approval rules are met, the feature is accepted in the same step; the result shows its status.")]
+        "When the project's approval rules are met, the feature is accepted in the same step; the result shows its status. " +
+        "With analyzeNow: true, analyze it now (the analyze skill, \"Automatic start\").")]
     public async Task<CallToolResult> RecordDecision(
         [Description("The work item id.")] Guid workItemId,
         [Description("'approve' or 'reject'.")] string decision,

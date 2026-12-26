@@ -144,7 +144,7 @@ public sealed class UpgradeCommandTests : IDisposable
         Assert.Contains("_ToolkitVersions", output);
         Assert.Contains("table FddVersions: 1 row(s) with data", output);
         Assert.Contains("Nothing was changed", output);
-        Assert.EndsWith("_PanelExperts", Scalars("SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId").Last());
+        Assert.EndsWith("_AsBuilt", Scalars("SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId").Last());
     }
 
     [Fact]

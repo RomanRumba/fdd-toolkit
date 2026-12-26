@@ -32,6 +32,7 @@ public sealed class ProjectSettings
     public bool ConfirmAnalysisResults => Bool(SettingKeys.ConfirmAnalysisResults);
     public bool DbaSignOffOnLargeSchemaChanges => Bool(SettingKeys.DbaSignOffOnLargeSchemaChanges);
     public bool CodeReviewBeforeCompletion => Bool(SettingKeys.CodeReviewBeforeCompletion);
+    public bool AnalyzeAutomatically => Bool(SettingKeys.AnalyzeAutomatically);
     public bool CriticizeAfterAnalyze => Bool(SettingKeys.CriticizeAfterAnalyze);
     public string ExternalSyncWinner => _values[SettingKeys.ExternalSyncWinner];
     public int ClassKnowledgeWindowDays => Int(SettingKeys.ClassKnowledgeWindowDays);

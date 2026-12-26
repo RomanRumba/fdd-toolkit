@@ -30,12 +30,15 @@ public sealed record WorkItemSummary(
     int? LatestVersion = null,
     int? ApprovedVersion = null,
     IReadOnlyList<Rejection>? PreviousRoundRejections = null,
-    string? DeliveredIn = null);
+    string? DeliveredIn = null,
+    bool? AnalyzeNow = null);
 
 /// <remarks>
 /// <see cref="WorkItemSummary.PreviousRoundRejections"/>: the rejections of the round before this one, so an approver of an
 /// updated feature can check that the change answers them. Empty when there were none.
 /// <see cref="WorkItemSummary.DeliveredIn"/>: the pull request or commit of a feature built outside the toolkit.
+/// <see cref="WorkItemSummary.AnalyzeNow"/>: true when the caller's agent analyzes this approved feature now, without being
+/// asked (analysis.automatic); else null.
 /// </remarks>
 /// <summary>A rejection in the current approval round, with its reason, so the author knows what to change.</summary>
 public sealed record Rejection(string By, string Reason);

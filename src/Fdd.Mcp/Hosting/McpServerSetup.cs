@@ -41,6 +41,10 @@ internal static class McpServerSetup
         item with the command to run, as the session-start skill says), or in one line that nothing is waiting. Then
         answer the message. Do not call it again unless the user asks what is waiting. A subagent (or a fresh session) with a given task
         skips this, and so does an agent that works alone (/agent-work).
+        Automatic analysis: session_start names features in analyzeNow, and a tool result about one feature has analyzeNow:
+        true, when an approved feature must be analyzed now. Nobody has to ask for it: tell the user in one line, answer
+        their message, and follow the section "Automatic start" of the analyze skill, in a subagent. The user can also run
+        /analyze and /criticize at any time. A subagent, and an agent that works alone, ignores analyzeNow.
         Every tool acts as the person this server knows you as; list_people shows who that is (isYou)
         and gives the ids needed to name approvers, by person or by role. When that person is an agent (isAgent), no
         human is in the conversation: follow the agent-work skill. The agents.*

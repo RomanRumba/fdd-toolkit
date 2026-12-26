@@ -1132,6 +1132,9 @@ namespace Fdd.Core.Persistence.Migrations
                     b.Property<int>("ApprovalRound")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AsBuilt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("TEXT");
 

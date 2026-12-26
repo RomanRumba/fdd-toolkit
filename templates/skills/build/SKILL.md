@@ -18,8 +18,8 @@ feature file here. Write no FDD file into the code folder.
 ## 1. Pick it up
 
 If no id was given, call `session_start` and offer the items under *buildWork*. Call `claim_job` with the id and
-`job: "build"`. Claiming a ready design starts its build; from then on a change to the feature is a new
-feature. Claim again whenever you continue, to renew the claim.
+`job: "build"`. Claiming a ready design starts its build; from then on a change to what the feature
+must do is a new feature. How the code does it may still change: the design is a plan, and section 4 updates the records. Claim again whenever you continue, to renew the claim.
 
 ## 2. Read
 
@@ -66,6 +66,9 @@ For each task:
    task (`git add <files>`, never `git add -A` or `commit -a`): other changes in the working tree are not part of it.
 7. Mark it done (`update_task`), or skipped with the developer's agreement.
 
+The code may differ from the design when you find a better or a necessary way. Tell the developer, and note each difference
+with its reason: section 4 needs the list.
+
 Tasks found along the way are added with `add_task`.
 
 **Schema changes** (`get_build` lists them): prepare migration scripts in the project's usual way. Never apply them
@@ -78,9 +81,19 @@ When every task is done or skipped:
 
 - Do the guideline check and the refactoring of section 3 once more, on the change of the whole feature (all commits with the
   ref). It finds what one task does not show, such as the same code written twice. Run the whole test suite after it.
+- **Update the records.** The feature file must describe the code that was built, not the plan. Compare the whole change with
+  the *Analysis* and *Design* sections: files, classes, methods, messages, data changes, flows (also the diagrams), tests.
+  - Correct each part of the feature file that is not true now, and commit it with the ref. Do not change what the
+    approved use case asks for, unless the developer agreed to that change: then correct the use case too, and put it
+    first in the list. The approved version stays in the database.
+  - Correct the decision records, the other documents in `docs/` and the class entries that the difference makes wrong. An entry is
+    superseded only when the developer agrees (**owner-agent**).
+  - Make the list of differences for `asBuilt`: what the design said, what the code does, and why. Write "none" only after
+    this comparison. After a review that asked for changes, do this step again, and give the whole list again.
 - Check the **definition-of-done** skill item by item and tell the developer what is met and what is not.
 - If the project reviews code (`get_build` review is not `NotRequired`), call `submit_for_review` with a short
-  summary of what changed and where. Then look at `reviewByFreshAgent` in the result:
+  summary of what changed and where, and the differences in `asBuilt`. When the schema changes in the code differ from the
+  recorded ones, give the complete new list in `schemaChanges`. Then look at `reviewByFreshAgent` in the result:
   - `false`: another developer reviews it with /review. Tell the developer that the code waits for review.
   - `true`: no other developer is in the project. Do not review it yourself. Start a fresh agent (a subagent) at
     once with the **review** skill and the feature id. It did not see the build, so it gives a fresh review. Tell
@@ -102,7 +115,9 @@ only under the rules of the **agent-work** skill:
 2. Ask each owner of a touched class (as a subagent, following **owner-agent**) to record the decisions, notes and
    change log entries the build settled, linked to the work item. Record only what the analysis and design did not
    record already: those entries become active at completion too.
-3. Call `complete_feature` with the feature file's final content.
+3. Make sure that the feature file still describes the code. When a fix after the review changed something it
+   describes, correct the file and commit it. Then call `complete_feature` with the file's final content. Give `asBuilt`
+   (the whole list, or "none") when there was no review, or when such a fix changed the list.
 4. Delete the file named in `fileToRemove` from the repo, and commit with the ref.
 5. If `unappliedSchemaChanges` is not empty, tell the developer which changes still need applying to the real
    database.

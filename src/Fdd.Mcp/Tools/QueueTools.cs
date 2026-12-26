@@ -22,7 +22,7 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "The session start check. Call it once, first, when you answer the first message of a conversation (whatever " +
         "the message asks), and again only when the user asks what is waiting. Lists what is waiting for the person you " +
         "act as: approvals, questions to answer, blocked features, drafts, and the analysis, design, build, review and " +
-        "bug work for their roles, each with a note. Tell the user in a few lines, then answer their message.")]
+        "bug work for their roles, each with a note. analyzeNow names the features to analyze now without being asked. Tell the user in a few lines, then answer their message.")]
     public async Task<CallToolResult> SessionStart(CancellationToken ct = default) =>
         ToolResults.Ok(await dispatcher.Query(new ListSessionStartQuery(), ct));
 

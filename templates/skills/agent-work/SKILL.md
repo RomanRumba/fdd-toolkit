@@ -42,6 +42,8 @@ The work item: $ARGUMENTS
   complete the feature, delete the feature file and commit. When they fail, or a finding or an open question needs a
   human, do not complete: comment why, `release_job`, and stop. In all other jobs, stop when a skill reaches
   completion, except when the project has no code review: then try `complete_feature` after the tests pass.
+- **Criticize.** After an analysis, run the **criticize** skill in a fresh subagent when `analysis.criticize-after-analyze`
+  is on, but not when `agents.confirm-analysis` is on and the analysis awaits confirmation: the agent panel checks it then.
 - **New features.** Add a feature only when your task says to (the setting `agents.add-feature` must be on), never as
   a side effect of another job. Write only what the task states. Put what you do not know under *Open questions*.
 - **One stage, then a hand-off.** Each stage is done by a fresh agent, so the next stage knows nothing of your work
@@ -56,7 +58,9 @@ The work item: $ARGUMENTS
   for agents. When the panel sends work to a human, the queue gives no job for it; leave it.
 - **Problems from a panel.** When the job is `design`, `build`, `analyze` or `revise` again, read the panel's
   comments ("Agent panel, round N") and fix each problem they name. Say in your hand-off how you fixed each one.
-- **Before `submit_for_review`:** build the code, run the tests, and do the guideline check of the **build** skill.
+- **Before `submit_for_review`:** build the code, run the tests, do the guideline check and update the records, as the
+  **build** skill says (section 4). The code may differ from the design, but never from what the approved use case asks
+  for: only a human changes that. The server refuses the submission without `asBuilt`.
   Submit only when the tests pass, and give the result of both in the summary and in the hand-off. For each task, give the number of
   new tests that failed before the code existed, and what its guideline check found. Name each rule that
   the code still does not follow, with the reason: the panel decides about it. When the tests fail and you cannot fix them, comment why, `release_job`, and stop.

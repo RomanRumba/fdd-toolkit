@@ -10,6 +10,30 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+Last migration: `AsBuilt`. A downgrade to 0.21.0 deletes the lists of differences between the code and the design.
+
+After the upgrade, a feature that waits for its code review has no such list. `complete_feature` asks for it only when the
+feature is completed.
+
+### Added
+- **The records agree with the code at the end of a build.** The code may differ from the design. Before the review,
+  `/build` corrects the feature file so that it describes the code that was built, and `submit_for_review` needs the new
+  `asBuilt`: each difference from the analysis and the design with its reason, or "none". With no code review,
+  `complete_feature` needs it. `get_build` and `get_design` show it beside the design as it was approved. `/review` and the
+  agent panel check it against the code. Before, the completed feature kept its old design.
+- `submit_for_review` accepts `schemaChanges`, when the build needed other schema changes than the design. They replace
+  the ones that are not applied yet.
+- **An approved feature is analyzed automatically**, and a fresh agent criticizes the analysis. A developer still confirms the
+  result, and can run `/analyze` and `/criticize` at any time. It starts in the chat of the last approver when they are a
+  developer, else in a developer's next session, for at most three features in one session. Features of a vision stay with
+  `fdd agent loop`. The new setting `analysis.automatic` turns it off.
+
+### Changed
+- `analysis.criticize-after-analyze` is now on by default. A project that saved a value keeps it. This uses one more agent
+  session for each analysis.
+
 ## 0.21.0
 
 Last migration: `PanelExperts`. A downgrade to 0.20.0 deletes the project's own experts and the verdicts of experts other

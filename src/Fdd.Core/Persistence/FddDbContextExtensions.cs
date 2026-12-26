@@ -1,5 +1,7 @@
+using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.Analysis.Commands.SaveAnalysis;
 using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,6 +45,31 @@ internal static class FddDbContextExtensions
         decisions.ForEach(d => d.Activate());
         notes.ForEach(n => n.Activate());
         return activated;
+    }
+
+    /// <summary>What is wrong with the schema changes that a design or a build gives, or null.</summary>
+    public static async Task<Error?> CheckSchemaChangesAsync(
+        this FddDbContext db, IReadOnlyList<ProposedSchemaChange> changes, Guid projectId, CancellationToken ct)
+    {
+        var classIds = changes.Where(s => s.ClassId is not null).Select(s => s.ClassId!.Value).Distinct().ToList();
+        var known = await db.ClassProfiles.CountAsync(c => c.ProjectId == projectId && classIds.Contains(c.Id), ct);
+        if (known != classIds.Count)
+            return Error.Invalid("A schema change names a class that is not in this project. Find ids with search_classes.");
+        return changes.Any(s => string.IsNullOrWhiteSpace(s.Description)) ? Error.Invalid("A schema change has no description.") : null;
+    }
+
+    /// <summary>These changes replace the work item's unapplied ones, confirmed. A change that was applied stays.</summary>
+    public static async Task ReplaceSchemaChangesAsync(
+        this FddDbContext db, Guid workItemId, IReadOnlyList<ProposedSchemaChange> changes, Guid projectId, Guid by, DateTime now, CancellationToken ct)
+    {
+        foreach (var earlier in await db.SchemaChanges.Where(s => s.WorkItemId == workItemId).ToListAsync(ct))
+            earlier.Discard();
+        foreach (var change in changes)
+        {
+            var schemaChange = new Domain.Schema.SchemaChange(projectId, workItemId, change.ClassId, change.Description.Trim(), change.Impact);
+            schemaChange.Confirm(by, now);
+            db.SchemaChanges.Add(schemaChange);
+        }
     }
 
     public static async Task<ProjectSettings> LoadSettingsAsync(this FddDbContext db, Guid projectId, CancellationToken ct)

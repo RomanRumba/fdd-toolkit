@@ -294,8 +294,12 @@ flowchart LR
 A feature can be cancelled at any time before it is completed. Until its build starts, it can also be updated; an
 update sends it back for approval.
 
-With no approvals (the `solo` preset), a submitted feature is accepted at once. A change to a feature after its build
-starts is a new feature.
+With no approvals (the `solo` preset), a submitted feature is accepted at once. A change to what a feature must do, after its
+build starts, is a new feature.
+
+The design is a plan: the code may differ from it during the build. At the end, the records must agree with the code. The
+agent corrects the feature file and gives a list of the differences with their reasons, or "none". The server refuses the
+review, or the completion when there is no review, without this list. The reviewer checks it against the code.
 
 **A bug** has its own, shorter flow: reported, assessed, fixed, then tested by the person who reported it.
 
@@ -340,8 +344,8 @@ attachments, backups and upgrades.
 | Answer developers' questions | `/clarify-feature` | stakeholder |
 | Change it after submitting | `/update-feature` | stakeholder |
 | Take it from the queue, write its feature file | `/pick-up-feature` | developer |
-| Requirements, classes, schema changes, the core-system check | `/analyze` | developer |
-| Check an analysis with fresh eyes | `/criticize` | developer |
+| Requirements, classes, schema changes, the core-system check | `/analyze`; starts automatically after the approval | developer |
+| Check an analysis with fresh eyes | `/criticize`; starts automatically after the analysis | developer |
 | Derive features from the model; group them into feature sets and subject areas | `/features-list` | project owner, senior developer |
 | Describe the finished app, so agents build towards it | `/vision` | project owner |
 | Put the analyzed features in order; give each set a chief programmer and a month | `/plan` | project owner, stakeholders |
@@ -383,6 +387,12 @@ changed one by one through the agent: how many people approve a feature (0 in so
 at once), whether analyses are confirmed and designs and code reviewed, and more. Nobody approves or reviews their own
 work; in solo, where nobody else could, those steps are off. The code is still reviewed: when the builder is the only
 developer, `/build` starts a fresh agent, which did not see the build, to review it with `/review`.
+
+**The analysis starts automatically.** When a feature is approved, the agent analyzes it in the background, and a fresh agent
+criticizes the analysis. You see the result and confirm it. This starts in the chat of the last approver when they are a
+developer, else in a developer's next session, for at most three features in one session. FDD cannot start an agent when no
+session is open; `fdd agent run` can. You can run `/analyze` and `/criticize` yourself at any time, also again. To turn it
+off, set `analysis.automatic` (the start) or `analysis.criticize-after-analyze` (the criticism) to false.
 
 ### AI agents
 
@@ -663,7 +673,8 @@ reviews the code". Do the step that the reason asks for, or ask the agent to cha
 the design review"). A project owner, the CEO, a sysadmin or a DBA admin changes rules; agents cannot.
 
 **I want to change a feature that is already in build.**
-After the build starts, a change is a new feature. The agent offers to create it, linked to the first one. This keeps
+When only the code or the design changes, go on: the agent updates the records before the review. When the feature must do
+something different, it is a new feature. The agent offers to create it, linked to the first one. This keeps
 the record of what each build delivered.
 
 **My project needs a tool that is not installed, such as Node.js.**
