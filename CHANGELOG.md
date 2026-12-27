@@ -10,10 +10,18 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
-## Unreleased
+## 0.23.0
 
 Last migration: `HandOffState`. `fdd downgrade` to 0.22.0 deletes what it added: questions of agents, features given to agents, and approvals
-of a result. Not tested with a real agent: the hand-off was tested with a stand-in for the agent sessions.
+of a result.
+
+**The programs now change your local main branch.** `/build`, `/hand-off` and `/vision` merge finished work into it. They never push. Set
+`git.feature-branches` to false to merge yourself, as before.
+
+A team server and its projects must use the same minor version: upgrade the team server to 0.23.0, then run
+`fdd update` in each project.
+
+Not tested with a real agent: the hand-off and the new merges were tested with a stand-in for the agent sessions.
 
 ### Added
 - **`/hand-off`: agents finish approved features.** `fdd agent hand-off` takes the approved features one after another, until you stop it, and
