@@ -59,6 +59,46 @@ internal static class ApprovalChanges
         return result;
     }
 
+    private static readonly string[] TechnicalSections = ["Analysis", "Design"];
+
+    /// <summary>
+    /// What changed in what the feature must do, from the approved version to the newest one, without the sections that
+    /// developers write (Analysis, Design). Null when nothing changed, or when no version was approved.
+    /// </summary>
+    public static async Task<DocumentChanges?> SinceApproval(FddDbContext db, Guid workItemId, CancellationToken ct)
+    {
+        var all = db.WorkItemDocuments.AsNoTracking().Where(d => d.WorkItemId == workItemId);
+        var approved = await all.Where(d => d.IsApprovedVersion).OrderByDescending(d => d.Version).FirstOrDefaultAsync(ct);
+        if (approved is null)
+        {
+            // Accepted without approvers before the toolkit marked that version: the last one from before the build.
+            var started = await db.WorkItems.AsNoTracking().Where(w => w.Id == workItemId).Select(w => w.BuildStartedAt).SingleOrDefaultAsync(ct);
+            approved = await all.Where(d => d.CreatedAt <= started).OrderByDescending(d => d.Version).FirstOrDefaultAsync(ct);
+        }
+        var latest = await all.OrderByDescending(d => d.Version).FirstOrDefaultAsync(ct);
+        if (approved is null || latest is null || latest.Version <= approved.Version)
+            return null;
+        var changes = TextDiff.Compare(approved.Version, "approved", WithoutTechnicalSections(approved.Content), latest.Version, WithoutTechnicalSections(latest.Content));
+        return changes.LinesAdded + changes.LinesRemoved == 0 ? null : changes;
+    }
+
+    internal static string WithoutTechnicalSections(string content)
+    {
+        var kept = new List<string>();
+        var skipping = false;
+        var inCode = false;
+        foreach (var line in content.Replace("\r\n", "\n").Split((char)10))
+        {
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+                inCode = !inCode;
+            else if (!inCode && (line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("# ", StringComparison.Ordinal)))
+                skipping = TechnicalSections.Contains(line.TrimStart((char)35).Trim(), StringComparer.OrdinalIgnoreCase);
+            if (!skipping && line.Trim().Length > 0)
+                kept.Add(line.TrimEnd());
+        }
+        return string.Join((char)10, kept);
+    }
+
     public static async Task<DocumentChanges?> For(FddDbContext db, Guid workItemId, CancellationToken ct) =>
         (await For(db, [workItemId], ct)).GetValueOrDefault(workItemId);
 }

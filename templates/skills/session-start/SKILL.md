@@ -28,9 +28,9 @@ what to run:
 | yourDesignsWithChangesRequested | `/design <id>` again, with the reviewer's reason from the note |
 | buildWork | `/build <id>`; the note says whether to start, continue, address review changes, or confirm completion |
 | codeReviewsWaiting | `/review <id>`, in a fresh session or subagent (not by the builder) |
-| agentWorkToConfirm | an agent built it and the review passed: check the code, then `/build <id>` to confirm completion. When the note says that an agent may complete it, this is optional |
+| agentWorkToConfirm | an agent built it and the review passed: `/hand-off approve <id>` when a hand-off built it, else check the code and `/build <id>` to confirm completion. When the note says that an agent may complete it, this is optional |
 | escalatedFromAgents | agents failed its code review too often: `/build <id>`, a human builds it now |
-| humanReviewNeeded | the agent panel sent a gate to a human: it changes the hosting, adds a security risk or changes the coding structure, or agents failed the panel too often. Read the panel's comments ("Agent panel, round N"), then decide the gate the note names with its own skill: `/approve-feature`, confirm the analysis, `/design <id>` (the reviewing section) or `/review <id>`. A decision that asks for changes sends the work back to the agents |
+| humanReviewNeeded | when the note says "an agent asks": ask the user, and record the answer with `add_comment`, then agents go on. When it says "agents left it": read the comments, then `/hand-off <id>` lets them try again, or `/build <id>` builds it with the user. Else the agent panel sent a gate to a human: it changes the hosting, adds a security risk or changes the coding structure, or agents failed the panel too often. Read the panel's comments ("Agent panel, round N"), then decide the gate the note names with its own skill: `/approve-feature`, confirm the analysis, `/design <id>` (the reviewing section) or `/review <id>`. A decision that asks for changes sends the work back to the agents |
 | agentsAtWork | what the project's agents work on now. Information only: no action |
 | bugWork | `/fix-bug <id>`, critical first; the note says whether to assess, continue, fix or test. A bug "waiting for the reporter's answer" needs nothing from you until it comes back |
 | yourBugsToVerify | check the fix with the original steps, then `/fix-bug <id>` to give the verdict |
@@ -57,5 +57,7 @@ late and the user did not ask about progress.
 
 **Automatic analysis**: for the features in `analyzeNow`, follow the section "Automatic start" of the **analyze** skill. Do it
 after you answered the user, in a subagent.
+
+When approved features wait and the user has no time for them, you may say once that `/hand-off` gives them to agents.
 
 Do not start any other work yourself. Ask the user what they want to do first.

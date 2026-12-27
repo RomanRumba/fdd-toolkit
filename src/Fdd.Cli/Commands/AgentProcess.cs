@@ -74,6 +74,7 @@ internal static class AgentProcess
 /// <summary>Small git calls for the runner.</summary>
 internal static class Git
 {
+    /// <summary>What git prints; its warnings and errors only when it fails, so nobody reads a warning as a file name.</summary>
     public static async Task<(int ExitCode, string Output)> Run(string directory, params string[] args)
     {
         var start = new ProcessStartInfo("git")
@@ -89,6 +90,6 @@ internal static class Git
         var output = git.StandardOutput.ReadToEndAsync();
         var error = git.StandardError.ReadToEndAsync();
         await git.WaitForExitAsync();
-        return (git.ExitCode, ((await output) + (await error)).Trim());
+        return (git.ExitCode, ((await output) + (git.ExitCode == 0 ? "" : await error)).Trim());
     }
 }

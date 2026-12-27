@@ -1205,6 +1205,9 @@ namespace Fdd.Core.Persistence.Migrations
                     b.Property<Guid?>("FeatureSetId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("GivenToAgentsAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsStale")
                         .HasColumnType("INTEGER");
 
@@ -1267,6 +1270,12 @@ namespace Fdd.Core.Persistence.Migrations
                     b.Property<Guid?>("ReporterQuestionById")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ResultApprovedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ResultApprovedById")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ReviewSummary")
                         .HasColumnType("TEXT");
 
@@ -1313,6 +1322,14 @@ namespace Fdd.Core.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid?>("VisionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WaitsForHuman")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WaitsForHumanReason")
+                        .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

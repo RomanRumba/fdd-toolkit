@@ -41,6 +41,7 @@ internal sealed class AgentGuard(FddDbContext db, ICurrentUser user)
     public static string? StepFor(Domain.WorkItems.WorkItem item, string job, ProjectSettings settings, IReadOnlySet<Guid> agentIds) =>
         Domain.WorkItems.WorkItem.IsPanelJob(job)
             ? item.PendingGate(settings, agentIds) is { } gate ? StepForGate(gate) : null
+            : job == Domain.WorkItems.WorkItem.CompleteJob && item.ResultApprovedAt is not null ? null // a human decided it
             : StepForJob(job);
 
     public const string GateRefusal =

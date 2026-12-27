@@ -2,6 +2,8 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.Visions;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.HandOff;
+using Fdd.Core.Features.HandOff.Queries.GetHandOff;
 using Fdd.Core.Persistence;
 using Fdd.Core.Security;
 using Microsoft.EntityFrameworkCore;
@@ -42,13 +44,23 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
         if (query.Vision && visionId is null)
             return new NextJobs([]);
 
-        var items = await db.WorkItems.AsNoTracking()
+        var open = db.WorkItems.AsNoTracking()
             .Where(w => w.ProjectId == user.ProjectId && OpenStatuses.Contains(w.Status)
                 && (query.Vision ? w.VisionId == visionId : !isAgent || w.VisionId == null))
-            .Include(w => w.Approvals)
-            .ToListAsync(ct);
+            .Include(w => w.Approvals);
+        var items = query.HandOff
+            ? await open.Include(w => w.Dependencies).AsSplitQuery()
+                .Where(w => w.Type == WorkItemType.Feature && (query.Feature == null || w.Id == query.Feature)).ToListAsync(ct)
+            : await open.ToListAsync(ct);
 
         var agentIds = isAgent ? await guard.AgentIdsAsync(ct) : new HashSet<Guid>();
+        if (query.HandOff)
+        {
+            if (!isAgent)
+                return new NextJobs([]); // a human hands work off, and never takes it here
+            var rules = await HandOffRules.LoadAsync(db, items, settings, agentIds, me, now, ct);
+            items.RemoveAll(w => rules.Check(w).State != HandOffState.Ready);
+        }
         bool? onlyDeveloper = null;
         var jobs = new List<(WorkItem Item, string Job)>();
         foreach (var item in items)
@@ -59,8 +71,11 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
                 || !allowed(AgentGuard.StepFor(item, job, settings, agentIds))
                 || (job == WorkItem.BuildJob && isAgent && item.IsEscalatedFromAgents(settings)))
                 continue;
+            // A build stays with its human until they give it away, also after a review sent it back. A hand-off checked this.
+            if (job == WorkItem.BuildJob && isAgent && !query.HandOff && item.IsHumansBuild(agentIds))
+                continue;
             // A human completes from session_start, not from the queue, and a human's own build stays theirs to complete.
-            if (job == WorkItem.CompleteJob && !(isAgent && item.SubmittedForReviewById is { } builder && agentIds.Contains(builder)))
+            if (job == WorkItem.CompleteJob && !query.HandOff && !(isAgent && item.SubmittedForReviewById is { } builder && agentIds.Contains(builder)))
                 continue;
             // Nobody reviews their own code, unless they are the only developer (then a fresh agent does it).
             if (job == WorkItem.ReviewJob && item.SubmittedForReviewById == me
@@ -71,11 +86,12 @@ internal sealed class FindNextJobHandler(FddDbContext db, ICurrentUser user, Tim
 
         return new NextJobs(jobs
             .OrderBy(j => j.Item.IsClaimedAt(now) && j.Item.ClaimedById == me ? 0 : 1)
+            .ThenBy(j => isAgent ? j.Item.GivenToAgentsAt ?? DateTime.MaxValue : DateTime.MaxValue) // what a human gave to agents is next
             .ThenBy(j => Array.IndexOf(JobOrder, WorkItem.IsPanelJob(j.Job) ? PanelJob : j.Job))
             .ThenBy(j => j.Item.Severity == Severity.Critical ? 0 : 1)
             .ThenBy(j => j.Item.Priority ?? int.MaxValue)
             .ThenBy(j => j.Item.CreatedAt)
-            .Take(MaxJobs)
+            .Take(query.HandOff ? int.MaxValue : MaxJobs) // a hand-off passes over the ones it left for a human
             .Select(j => new NextJob(j.Item.Id, j.Item.Title, j.Job, SkillFor(j.Job)))
             .ToList());
     }

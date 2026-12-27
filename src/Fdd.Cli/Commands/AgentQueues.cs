@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Fdd.Core.Abstractions;
+using Fdd.Core.Features.HandOff.Commands.LeaveForHuman;
+using Fdd.Core.Features.HandOff.Queries.GetHandOff;
 using Fdd.Core.Features.People.Queries.ListPeople;
 using Fdd.Core.Features.Review.Commands.ReturnToBuild;
 using Fdd.Core.Features.Visions.Commands.StartVisionRound;
@@ -20,6 +22,17 @@ namespace Fdd.Cli.Commands;
 
 internal sealed record Claimed(Guid WorkItemId, string Title, string Job);
 
+/// <summary>Which jobs a runner takes.</summary>
+internal enum JobSource
+{
+    /// <summary>The project's queue, without the features of a vision (`fdd agent run`).</summary>
+    Queue,
+    /// <summary>Only features of the approved vision (`fdd agent loop`).</summary>
+    Vision,
+    /// <summary>Only approved features, each after the ones it builds on (`fdd agent hand-off`).</summary>
+    HandOff,
+}
+
 /// <summary>
 /// Where `fdd agent run` gets its jobs, as the agent: the local database (local mode), or a team server over MCP with
 /// the agent's own token (team mode). The runner does the same git and session work for both.
@@ -38,12 +51,15 @@ internal interface IAgentQueue : IAsyncDisposable
     IReadOnlyDictionary<string, string> SessionEnvironment { get; }
 
     /// <summary>
-    /// The next job this agent may do, claimed as the agent; or why there is none. With <paramref name="vision"/>, only
-    /// jobs on features of the approved vision; else none of those.
+    /// The next job this agent may do, claimed as the agent; or why there is none. With <paramref name="feature"/>, only a
+    /// job on that feature (in a hand-off).
     /// </summary>
-    Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false);
+    Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, JobSource source = JobSource.Queue, Guid? feature = null);
 
     Task<(VisionView? Vision, string? Problem)> Vision(CancellationToken ct);
+
+    /// <summary>The approved features that a hand-off can take, or only <paramref name="feature"/> (an id or a ref).</summary>
+    Task<(HandOffView? HandOff, string? Problem)> HandOff(string? feature, CancellationToken ct);
 
     /// <summary>Claims the vision for one round. Returns why not, or null.</summary>
     Task<string?> StartVisionRound(CancellationToken ct);
@@ -51,10 +67,16 @@ internal interface IAgentQueue : IAsyncDisposable
     /// <summary>Sends reviewed code back to build. Returns why not, or null.</summary>
     Task<string?> ReturnToBuild(Guid workItemId, string reason, CancellationToken ct);
 
+    /// <summary>Leaves the work item for a human, on record. Returns why not, or null.</summary>
+    Task<string?> LeaveForHuman(Guid workItemId, string reason, CancellationToken ct);
+
     Task Release(Guid workItemId, CancellationToken ct);
 
     Task Comment(Guid workItemId, string text, CancellationToken ct);
 }
+
+/// <summary>The team server does not answer now. A loop waits for it.</summary>
+internal sealed class QueueUnavailableException(string message, Exception inner) : Exception(message, inner);
 
 /// <summary>Local mode: the project's database, through the same rules as the server, acting as the agent.</summary>
 internal sealed class LocalAgentQueue(ServiceProvider asAgent, string agentName, TimeSpan claimDuration, McpServerSpec sessionServer) : IAgentQueue
@@ -80,12 +102,12 @@ internal sealed class LocalAgentQueue(ServiceProvider asAgent, string agentName,
         return ProjectSettings.From(settings).ClaimDuration;
     }
 
-    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false)
+    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, JobSource source = JobSource.Queue, Guid? feature = null)
     {
         await using var scope = asAgent.CreateAsyncScope();
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
         string? refused = null;
-        foreach (var next in (await dispatcher.Query(new FindNextJobQuery(vision), ct)).Jobs.Where(j => !skip.Contains(j.WorkItemId)))
+        foreach (var next in (await dispatcher.Query(new FindNextJobQuery(source == JobSource.Vision, source == JobSource.HandOff, feature), ct)).Jobs.Where(j => !skip.Contains(j.WorkItemId)))
         {
             var claimed = await dispatcher.Send(new ClaimJobCommand(next.WorkItemId, next.Job), ct);
             if (claimed.IsSuccess)
@@ -105,6 +127,15 @@ internal sealed class LocalAgentQueue(ServiceProvider asAgent, string agentName,
         var vision = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Query(new GetVisionQuery(), ct);
         return vision.IsSuccess ? (vision.Value, null) : (null, vision.Error.Message);
     }
+
+    public async Task<(HandOffView? HandOff, string? Problem)> HandOff(string? feature, CancellationToken ct)
+    {
+        await using var scope = asAgent.CreateAsyncScope();
+        var view = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Query(new GetHandOffQuery(feature), ct);
+        return view.IsSuccess ? (view.Value, null) : (null, view.Error.Message);
+    }
+
+    public Task<string?> LeaveForHuman(Guid workItemId, string reason, CancellationToken ct) => Send(new LeaveForHumanCommand(workItemId, reason, NeedsAnswer: false), ct);
 
     public Task<string?> StartVisionRound(CancellationToken ct) => Send(new StartVisionRoundCommand(), ct);
 
@@ -130,11 +161,13 @@ internal sealed class TeamAgentQueue : IAgentQueue
     /// <summary>The agent's token for the runner and its sessions. A different variable from FDD_TOKEN, the developer's.</summary>
     public const string TokenVariable = "FDD_AGENT_TOKEN";
 
-    private readonly McpClient _client;
+    private readonly Func<CancellationToken, Task<McpClient>> _connect;
+    private McpClient? _client;
 
-    private TeamAgentQueue(McpClient client, string agentName, TimeSpan claimDuration, McpServerSpec sessionServer)
+    private TeamAgentQueue(McpClient client, Func<CancellationToken, Task<McpClient>> connect, string agentName, TimeSpan claimDuration, McpServerSpec sessionServer)
     {
         _client = client;
+        _connect = connect;
         AgentName = agentName;
         ClaimDuration = claimDuration;
         SessionServer = sessionServer;
@@ -150,22 +183,34 @@ internal sealed class TeamAgentQueue : IAgentQueue
         string serverUrl, string token, CliEnvironment env, CancellationToken ct)
     {
         var endpoint = serverUrl + "/mcp";
-        var http = env.CreateHttpClient();
-        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        http.DefaultRequestHeaders.Add(McpJsonFile.VersionHeader, Fdd.Core.Persistence.Versions.FddVersion.Current);
-        McpClient client;
-        try
+        async Task<McpClient> Open(CancellationToken stop)
         {
+            var http = env.CreateHttpClient();
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            http.DefaultRequestHeaders.Add(McpJsonFile.VersionHeader, Fdd.Core.Persistence.Versions.FddVersion.Current);
             var transport = new HttpClientTransport(new HttpClientTransportOptions
             {
                 Endpoint = new Uri(endpoint),
                 TransportMode = HttpTransportMode.StreamableHttp,
             }, http, ownsHttpClient: true);
-            client = await McpClient.CreateAsync(transport, cancellationToken: ct);
+            try
+            {
+                return await McpClient.CreateAsync(transport, cancellationToken: stop);
+            }
+            catch
+            {
+                http.Dispose();
+                throw;
+            }
+        }
+
+        McpClient client;
+        try
+        {
+            client = await Open(ct);
         }
         catch (Exception e) when (e is HttpRequestException or McpException or IOException or InvalidOperationException)
         {
-            http.Dispose();
             return (null, $"could not connect to {serverUrl} with the agent's token ({e.Message}). Check the url and the token.");
         }
 
@@ -193,7 +238,7 @@ internal sealed class TeamAgentQueue : IAgentQueue
             var server = new HttpMcpServer(endpoint, TokenVariable,
                 new Dictionary<string, string> { [McpJsonFile.VersionHeader] = Fdd.Core.Persistence.Versions.FddVersion.Current });
 
-            return (new TeamAgentQueue(client, name, TimeSpan.FromHours(hours ?? 4), server)
+            return (new TeamAgentQueue(client, Open, name, TimeSpan.FromHours(hours ?? 4), server)
             {
                 SessionEnvironment = new Dictionary<string, string> { [TokenVariable] = token },
             }, null);
@@ -210,9 +255,9 @@ internal sealed class TeamAgentQueue : IAgentQueue
         return (null, problem);
     }
 
-    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, bool vision = false)
+    public async Task<(Claimed? Job, string? Refused)> ClaimNext(IReadOnlySet<Guid> skip, CancellationToken ct, JobSource source = JobSource.Queue, Guid? feature = null)
     {
-        var next = await Call(_client, "next_job", new Dictionary<string, object?> { ["skip"] = skip.ToArray(), ["vision"] = vision }, ct);
+        var next = await Call("next_job", new Dictionary<string, object?> { ["skip"] = skip.ToArray(), ["vision"] = source == JobSource.Vision, ["handOff"] = source == JobSource.HandOff, ["feature"] = feature }, ct);
         if (next.Error is not null)
             return (null, next.Error);
         var json = next.Json!.Value;
@@ -222,10 +267,10 @@ internal sealed class TeamAgentQueue : IAgentQueue
     }
 
     public async Task Release(Guid workItemId, CancellationToken ct) =>
-        await Call(_client, "release_job", new Dictionary<string, object?> { ["workItemId"] = workItemId }, ct);
+        await Call("release_job", new Dictionary<string, object?> { ["workItemId"] = workItemId }, ct);
 
     public async Task Comment(Guid workItemId, string text, CancellationToken ct) =>
-        await Call(_client, "add_comment", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["body"] = text }, ct);
+        await Call("add_comment", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["body"] = text }, ct);
 
     private static readonly JsonSerializerOptions ToolJson = new(JsonSerializerDefaults.Web)
     {
@@ -234,14 +279,57 @@ internal sealed class TeamAgentQueue : IAgentQueue
 
     public async Task<(VisionView? Vision, string? Problem)> Vision(CancellationToken ct)
     {
-        var vision = await Call(_client, "get_vision", null, ct);
+        var vision = await Call("get_vision", null, ct);
         return (vision.Json?.Deserialize<VisionView>(ToolJson), vision.Error);
     }
 
-    public async Task<string?> StartVisionRound(CancellationToken ct) => (await Call(_client, "start_vision_round", null, ct)).Error;
+    public async Task<(HandOffView? HandOff, string? Problem)> HandOff(string? feature, CancellationToken ct)
+    {
+        var view = await Call("get_hand_off", new Dictionary<string, object?> { ["feature"] = feature }, ct);
+        return (view.Json?.Deserialize<HandOffView>(ToolJson), view.Error);
+    }
+
+    public async Task<string?> LeaveForHuman(Guid workItemId, string reason, CancellationToken ct) =>
+        (await Call("leave_for_human", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["reason"] = reason, ["needsAnswer"] = false }, ct)).Error;
+
+    public async Task<string?> StartVisionRound(CancellationToken ct) => (await Call("start_vision_round", null, ct)).Error;
 
     public async Task<string?> ReturnToBuild(Guid workItemId, string reason, CancellationToken ct) =>
-        (await Call(_client, "return_to_build", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["reason"] = reason }, ct)).Error;
+        (await Call("return_to_build", new Dictionary<string, object?> { ["workItemId"] = workItemId, ["reason"] = reason }, ct)).Error;
+
+    /// <summary>
+    /// Calls a tool. A server that restarted does not know this connection, so a failed call is done once more on a new one.
+    /// A repeated claim gives the agent its own claim back; at worst a comment is there twice.
+    /// </summary>
+    private async Task<(JsonElement? Json, string? Error)> Call(string tool, IReadOnlyDictionary<string, object?>? arguments, CancellationToken ct)
+    {
+        for (var retry = false; ; retry = true)
+        {
+            try
+            {
+                _client ??= await _connect(ct);
+                return await Call(_client, tool, arguments, ct);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested
+                && e is HttpRequestException or McpException or IOException or InvalidOperationException or OperationCanceledException or ObjectDisposedException)
+            {
+                if (_client is { } broken)
+                {
+                    _client = null;
+                    try
+                    {
+                        await broken.DisposeAsync();
+                    }
+                    catch (Exception)
+                    {
+                        // The connection is gone already.
+                    }
+                }
+                if (retry)
+                    throw new QueueUnavailableException($"The team server does not answer ({e.Message}).", e);
+            }
+        }
+    }
 
     /// <summary>Calls a tool: its JSON result, or the server's refusal.</summary>
     private static async Task<(JsonElement? Json, string? Error)> Call(
@@ -254,5 +342,5 @@ internal sealed class TeamAgentQueue : IAgentQueue
         return (JsonDocument.Parse(text).RootElement.Clone(), null);
     }
 
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public ValueTask DisposeAsync() => _client?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

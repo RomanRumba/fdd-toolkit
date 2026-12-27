@@ -37,8 +37,13 @@ for review). Find the commits by the ref in their messages, e.g.
 the summary lists commit ids because the refs are left out of the code, use these ids. If commits seem missing (the summary mentions
 changes not in the diff), say so as a finding.
 
+Run the tests on the feature's own branch (`fdd/<ref>`), when it exists: in a checkout of its own (`git worktree add --detach <folder>
+fdd/<ref>`, and remove it after), so that the files of the user do not change.
+
 ## 3. Read what it should match
 
+- `changesSinceApproval` in `get_build`: how the feature file differs from the approved text. A change of what the feature does for a user,
+  to which no human agreed, is `major`: give the old and the new line. The builder corrects it, or a human agrees to it.
 - The feature file: the use case, *Analysis* and *Design* sections; the design's task list (`get_build`).
 - `docs/coding-rules.md`, `docs/restrictions.md`, and the decision records in `docs/decisions/` that the change
   touches. Run the tool checks named under "Enforced by tools" in `coding-rules.md`.

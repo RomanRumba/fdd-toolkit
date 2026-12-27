@@ -466,6 +466,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
             return Error.Invalid("Send the revised write-up.");
 
         AddVersion(content, by);
+        HumanActed();
         return materialChange
             ? StartNewApprovalRound(by)
             : ChangeStatus(WorkItemStatus.Accepted, by);
@@ -493,6 +494,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         if (Status is WorkItemStatus.Analyzed or WorkItemStatus.InDesign)
             IsStale = true;
         AddVersion(content, by);
+        HumanActed();
         FeatureFilePath = null;
         ClearClaim();
         return StartNewApprovalRound(by);
@@ -913,7 +915,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     /// Sends the built code for review by a fresh agent, when the project reviews code before completion. Every task
     /// must be done or skipped, and the builder says how the code differs from the design. Needs tasks and approvals loaded.
     /// </summary>
-    public Result SubmitForReview(Guid by, string summary, string asBuilt, ProjectSettings settings, DateTime now)
+    public Result SubmitForReview(Guid by, string summary, string asBuilt, ProjectSettings settings, DateTime now, string? featureFile = null)
     {
         if (!settings.CodeReviewBeforeCompletion)
             return Error.Conflict("This project does not review code before completion: confirm completion instead.");
@@ -934,6 +936,9 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
         SubmittedForReviewAt = now;
         ReviewSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim();
         AsBuilt = asBuilt.Trim();
+        ForgetResultApproval();
+        if (!string.IsNullOrWhiteSpace(featureFile))
+            AddVersion(featureFile, by);
         ClearClaim();
         Raise(new CodeReviewRequested(Id, ProjectId, by, string.IsNullOrWhiteSpace(summary) ? null : summary.Trim()));
         return Result.Ok();
@@ -991,6 +996,7 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
             return Error.Invalid("Say what must change.");
         var review = LatestCodeReview()!;
         review.Decide(by, ApprovalDecision.Rejected, reason, now);
+        ForgetResultApproval();
         ClearClaim();
         Raise(new CodeReviewed(Id, ProjectId, by, SubmittedForReviewById!.Value, false, review.Reason));
         return ChangeStatus(WorkItemStatus.InBuild, by);
@@ -1110,9 +1116,10 @@ public sealed partial class WorkItem : AggregateRoot, IVersioned
     private List<WorkItemTask> OpenTasks() =>
         _tasks.Where(t => t.Status is not (WorkItemTaskStatus.Done or WorkItemTaskStatus.Skipped)).OrderBy(t => t.Order).ToList();
 
-    /// <summary>How many code reviews asked for changes, over all rounds. Needs approvals loaded.</summary>
+    /// <summary>How many code reviews asked for changes since a human last gave the feature to agents. Needs approvals loaded.</summary>
     public int RejectedCodeReviews =>
-        _approvals.Count(a => a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected);
+        _approvals.Count(a => a.Stage == ApprovalStage.CodeReview && a.Decision == ApprovalDecision.Rejected
+            && (GivenToAgentsAt == null || a.DecidedAt > GivenToAgentsAt));
 
     /// <summary>
     /// Agents failed the code review too often: the build goes to a human, and agents no longer claim it.

@@ -1,7 +1,19 @@
 ﻿using Fdd.Cli;
 using Fdd.Cli.Commands;
 
-return await Cli.Run(args, CliEnvironment.Real(), CancellationToken.None);
+// The first Ctrl+C lets agent work end neatly (its job is released); the second one ends the process at once.
+using var stop = new CancellationTokenSource();
+if (args is ["agent", ..])
+{
+    Console.CancelKeyPress += (_, e) =>
+    {
+        if (stop.IsCancellationRequested)
+            return;
+        e.Cancel = true;
+        stop.Cancel();
+    };
+}
+return await Cli.Run(args, CliEnvironment.Real(), stop.Token);
 
 namespace Fdd.Cli
 {
@@ -23,7 +35,7 @@ namespace Fdd.Cli
               skills      Install skill files and setup documents this project is missing.
               connection  Add, list or update connections to external systems (secrets stay out of the AI).
               key         Create an encryption key for connection credentials.
-              agent       Add AI agents and let them work the queue (agent run) or towards a vision (agent loop).
+              agent       Add AI agents and let them finish approved features (agent hand-off), build a vision (agent loop) or work the queue (agent run).
 
             Team mode:
               join        Connect the project in this folder to a team server.
@@ -105,7 +117,15 @@ namespace Fdd.Cli
                     await env.Out.WriteLineAsync(AgentCommand.Help);
                     return args.Has("help") ? 0 : 2;
                 case "agent":
-                    return await AgentCommand.Run(args, args.Action, env, ct);
+                    try
+                    {
+                        return await AgentCommand.Run(args, args.Action, env, ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        await env.Error.WriteLineAsync($"fdd agent {args.Action}: stopped by you.");
+                        return 130;
+                    }
                 case "join" when args.Has("help"):
                     await env.Out.WriteLineAsync(JoinCommand.Help);
                     return 0;

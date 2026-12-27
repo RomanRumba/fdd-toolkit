@@ -20,7 +20,7 @@ public sealed class BuildTools(IDispatcher dispatcher)
     [Description(
         "Where the build of a feature stands: the reference commit messages must carry (ref, e.g. FDD-1a2b3c4d), the " +
         "tasks with progress, the code review state, the builder's summary for the reviewer, how the code differs from the " +
-        "design (asBuilt), whether it can be " +
+        "design (asBuilt), in review what changed in the write-up since its approval (changesSinceApproval), whether it can be " +
         "completed, and its schema changes.")]
     public async Task<CallToolResult> GetBuild(
         [Description("The work item id.")] Guid workItemId,
@@ -72,12 +72,13 @@ public sealed class BuildTools(IDispatcher dispatcher)
         [Description("What changed and where, for the reviewer.")] string summary,
         [Description("Each difference between the code and the analysis or the design, with its reason, over the whole feature; or 'none'.")] string asBuilt,
         [Description("The schema changes as built, only when they differ from the recorded ones: they replace the unapplied ones. Omit to keep them.")] SchemaChangeArg[]? schemaChanges = null,
+        [Description("The whole content of the feature file as it is now, so the reviewers get what changed since the approval. An agent must give it.")] string? featureFile = null,
         CancellationToken ct = default)
     {
         var changes = DesignTools.ParseSchemaChanges(schemaChanges);
         if (!changes.IsSuccess)
             return ToolResults.Fail(changes.Error);
-        var submitted = await dispatcher.Send(new SubmitForReviewCommand(workItemId, summary, asBuilt, changes.Value), ct);
+        var submitted = await dispatcher.Send(new SubmitForReviewCommand(workItemId, summary, asBuilt, changes.Value, featureFile), ct);
         return submitted.IsSuccess ? ToolResults.From(await dispatcher.Query(new GetBuildQuery(workItemId), ct)) : ToolResults.Fail(submitted.Error);
     }
 
@@ -120,7 +121,7 @@ public sealed class BuildTools(IDispatcher dispatcher)
 
     [McpServerTool(Name = "complete_feature", Title = "Confirm a feature is done", Destructive = true)]
     [Description(
-        "Only when a developer confirms the feature is done, or an agent when agents.complete-feature is on: the definition of done is met and, when the project " +
+        "Only when a developer confirms the feature is done, or an agent when agents.complete-feature is on or a human approved the result: the definition of done is met and, when the project " +
         "requires it, the code review passed. Review findings of minor severity or worse must be closed first " +
         "(dismiss_finding: fixed, or dismissed with a reason). Archives the feature file's final content, makes the owners' proposed " +
         "decisions and notes for it active, and returns the file to delete from the repo and any schema changes not " +

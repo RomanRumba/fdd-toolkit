@@ -197,7 +197,8 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                     {
                         agentWorkToConfirm.Add(new WaitingItem(w.Id, w.Title, settings.AgentsMay(SettingKeys.AgentsCompleteFeature)
                             ? "built by an agent: an agent may complete it, or you can check it and confirm completion"
-                            : "built by an agent: check it, then confirm completion"));
+                            : w.ResultApprovedAt is not null ? "you approved the result: an agent completes it"
+                            : $"built by agents: test it, then approve it (/hand-off approve {w.Ref}) or confirm completion yourself"));
                         continue;
                     }
                     if (w.Status is WorkItemStatus.InBuild or WorkItemStatus.InReview && w.IsEscalatedFromAgents(settings))
@@ -330,6 +331,17 @@ internal sealed class ListSessionStartHandler(FddDbContext db, ICurrentUser user
                     .Take(MaxPerList)
                     .ToList();
             }
+        }
+
+        // What agents left with a question or a problem: they go on only after a human acts.
+        if (!await db.People.AnyAsync(p => p.Id == me && p.Kind == PersonKind.Agent, ct))
+        {
+            var left = await items
+                .Where(w => w.WaitsForHuman != null && !WorkItemTransitions.FinishedStatuses.Contains(w.Status) && (isDeveloper || isOwner || w.AuthorId == me))
+                .OrderBy(w => w.CreatedAt).Select(w => new { w.Id, w.Title, w.WaitsForHuman, w.WaitsForHumanReason }).Take(MaxPerList).ToListAsync(ct);
+            humanReviews.AddRange(left.Select(w => new WaitingItem(w.Id, w.Title, w.WaitsForHuman == HumanNeed.Answer
+                ? $"an agent asks: {w.WaitsForHumanReason} (answer with a comment)"
+                : $"agents left it: {w.WaitsForHumanReason}")));
         }
 
         return new SessionStart(

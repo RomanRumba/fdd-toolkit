@@ -76,6 +76,9 @@ internal sealed record AgentProfile(
     private const string SkillPrompt =
         "Follow the agent-work skill (.agents/skills/agent-work/SKILL.md) for the FDD work item {workItemId}: do that one job, then stop.";
 
+    /// <summary>The prompt for a job of `fdd agent hand-off`: the skill gives the agent some more freedom there.</summary>
+    public string HandOffPrompt => Name == "claude" ? Prompt + " hand-off" : Prompt + " It is a job of a hand-off.";
+
     /// <summary>The prompt for a round of `fdd agent loop`: check the vision, then add the features that are missing.</summary>
     public string VisionPrompt => Name == "claude"
         ? "/vision-work"

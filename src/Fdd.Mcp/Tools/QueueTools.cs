@@ -1,6 +1,10 @@
 using System.ComponentModel;
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.HandOff.Commands.ApproveResult;
+using Fdd.Core.Features.HandOff.Commands.GiveToAgents;
+using Fdd.Core.Features.HandOff.Commands.LeaveForHuman;
+using Fdd.Core.Features.HandOff.Queries.GetHandOff;
 using Fdd.Core.Features.Panel.Commands.RecordPanelVerdict;
 using Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 using Fdd.Core.Features.WorkItems.Commands.RecordFeatureFile;
@@ -39,9 +43,11 @@ public sealed class QueueTools(IDispatcher dispatcher)
     public async Task<CallToolResult> NextJob(
         [Description("Work item ids to pass over, for example the jobs that a runner already works on. Optional.")] Guid[]? skip = null,
         [Description("True: only jobs on features of the approved vision (used by fdd agent loop). Default false: an agent gets none of those.")] bool vision = false,
+        [Description("True: only approved features that a hand-off takes (used by fdd agent hand-off; see get_hand_off). Default false.")] bool handOff = false,
+        [Description("With handOff: only this feature, by its work item id. Optional.")] Guid? feature = null,
         CancellationToken ct = default)
     {
-        var next = await dispatcher.Query(new FindNextJobQuery(vision), ct);
+        var next = await dispatcher.Query(new FindNextJobQuery(vision, handOff, feature), ct);
         Error? firstRefusal = null;
         foreach (var job in next.Jobs.Where(j => skip is null || !skip.Contains(j.WorkItemId)))
         {
@@ -56,6 +62,49 @@ public sealed class QueueTools(IDispatcher dispatcher)
             : ToolResults.Ok(new { Job = (string?)null, Message = "No job waits for you. Stop." });
     }
 
+    [McpServerTool(Name = "get_hand_off", Title = "What agents can take and finish", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "The approved features that are not finished, as fdd agent hand-off sees them (the hand-off skill): for each one its " +
+        "state (Ready, AtWork, WaitsForHuman, WaitsForApproval, WaitsForFeature), the next job and the reason why no agent goes on with it. " +
+        "Also the settings that stop agents from finishing a feature on their own (blockers) and the steps that wait for a " +
+        "human (pauses). Features of a vision are not in the list.")]
+    public async Task<CallToolResult> GetHandOff(
+        [Description("Only this feature, whatever its status: a work item id or a ref (FDD-1a2b3c4d). Optional.")] string? feature = null,
+        CancellationToken ct = default) =>
+        ToolResults.From(await dispatcher.Query(new GetHandOffQuery(feature), ct));
+
+    [McpServerTool(Name = "give_to_agents", Title = "Give a feature to agents", Idempotent = true)]
+    [Description(
+        "A human gives an approved feature to AI agents, also a build of their own: your claim on it ends. A hand-off (fdd agent " +
+        "hand-off) takes it next, also one that runs already. First commit the work on the branch fdd/<ref>: agents see only commits. " +
+        "Refused while an agent's question has no answer. Humans only.")]
+    public async Task<CallToolResult> GiveToAgents(
+        [Description("The work item id.")] Guid workItemId,
+        CancellationToken ct = default) => await Then(await dispatcher.Send(new GiveToAgentsCommand(workItemId), ct), workItemId, ct);
+
+    [McpServerTool(Name = "approve_result", Title = "Approve what agents built")]
+    [Description(
+        "A human approves the result of a feature in the state WaitsForApproval (get_hand_off): it is built, its code review passed, and the human " +
+        "tested it. The hand-off then completes the feature and merges it into the main branch. When the result is not good, use " +
+        "return_to_build with the reason instead. Only after the human said so. Humans only.")]
+    public async Task<CallToolResult> ApproveResult(
+        [Description("The work item id.")] Guid workItemId,
+        CancellationToken ct = default) => await Then(await dispatcher.Send(new ApproveResultCommand(workItemId), ct), workItemId, ct);
+
+    [McpServerTool(Name = "leave_for_human", Title = "Leave work for a human")]
+    [Description(
+        "An agent that works alone cannot go on: it leaves the work item for a human, and its claim ends. needsAnswer true: reason is " +
+        "the exact question, and agents wait until a human answers it with a comment. false: reason says what stops the work. " +
+        "Commit your work and record the hand-off first. For a question about the write-up during analysis, use request_clarification. Agents only.")]
+    public async Task<CallToolResult> LeaveForHuman(
+        [Description("The work item id.")] Guid workItemId,
+        [Description("The exact question, or what stops the work and what the human must do. At most 2000 characters.")] string reason,
+        [Description("True when it is a question that a human must answer.")] bool needsAnswer,
+        CancellationToken ct = default) => await Then(await dispatcher.Send(new LeaveForHumanCommand(workItemId, reason, needsAnswer), ct), workItemId, ct);
+
+    private async Task<CallToolResult> Then(Fdd.Core.Abstractions.Result result, Guid workItemId, CancellationToken ct) =>
+        result.IsSuccess ? ToolResults.From(await dispatcher.Query(new GetWorkItemQuery(workItemId), ct)) : ToolResults.Fail(result.Error);
+
     [McpServerTool(Name = "claim_job", Title = "Claim a job from the AI queue")]
     [Description(
         "Claims a waiting AI job, so no other developer runs it at the same time: 'analyze' for an accepted feature, " +
@@ -66,7 +115,7 @@ public sealed class QueueTools(IDispatcher dispatcher)
         "expires after a few hours (a project setting); claim again to renew it. Developers only. Returns the job, the " +
         "feature file's path, the approved write-up to put in it if the file is not recorded yet, the gate of a panel " +
         "job, and the hand-offs that the earlier stages left (read them first). For a panel job, gates says for each review " +
-        "gate what is recorded: noDecisionRecorded, waiting, passed or problemsFound, and who decided (panel or human). expertInstructions: what an expert that the project added checks.")]
+        "gate what is recorded: noDecisionRecorded, waiting, passed or problemsFound, and who decided (panel or human). expertInstructions: what an expert that the project added checks. changesSinceApproval, at the code review: what changed in the write-up since its approval, without Analysis and Design.")]
     public async Task<CallToolResult> ClaimJob(
         [Description("The work item id.")] Guid workItemId,
         [Description("The job you expect, e.g. 'review'. When another job is waiting, the claim is refused and nothing changes.")] string? job = null,

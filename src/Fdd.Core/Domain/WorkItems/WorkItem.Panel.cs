@@ -131,6 +131,8 @@ public sealed partial class WorkItem
     /// </summary>
     public string? AgentJob(Settings.ProjectSettings settings, IReadOnlySet<Guid> agentIds)
     {
+        if (WaitsForHuman is not null)
+            return null; // agents left it: a human answers or acts first
         if (PanelJob(settings, agentIds) is { } panel)
             return panel;
         if (PendingGate(settings, agentIds) is not null)

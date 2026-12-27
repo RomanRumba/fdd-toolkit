@@ -70,14 +70,14 @@ public sealed class PanelTests : IAsyncLifetime
     {
         var id = await AgentBuilding("Apply a discount to an order");
 
-        var refused = await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."));
+        var refused = await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None.", FeatureFile: "# Final"));
         Assert.Equal(ErrorKind.Invalid, refused.Error?.Kind);
         Assert.Contains("record_handoff", refused.Error!.Message);
         Assert.Equal(ErrorKind.Invalid, (await _host.Send(new RecordHandoffCommand(id, "build", "Done."))).Error?.Kind); // too short
         Assert.Equal(ErrorKind.Invalid, (await _host.Send(new RecordHandoffCommand(id, "lunch", PanelSteps.HandoffText))).Error?.Kind);
 
         await _host.Handoff(id, "build");
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None.", FeatureFile: "# Final"))).IsSuccess);
 
         var claim = (await _host.Send(new ClaimJobCommand(id))).Value;
         Assert.Equal(("panel-security", ReviewGate.Code), (claim.Job, claim.Gate));
@@ -89,7 +89,7 @@ public sealed class PanelTests : IAsyncLifetime
         _host.ActAs(_dev);
         await _host.Send(new ClaimJobCommand(human));
         await FinishTasks(human);
-        Assert.True((await _host.Send(new SubmitForReviewCommand(human, "Tests pass.", "None."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(human, "Tests pass.", "None.", FeatureFile: "# Final"))).IsSuccess);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class PanelTests : IAsyncLifetime
         _host.Clock.Now = _host.Clock.Now.AddMinutes(30);
         Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job); // a fresh agent builds again
         await _host.Handoff(id, "build");
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Rounding fixed.", "None."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Rounding fixed.", "None.", FeatureFile: "# Final"))).IsSuccess);
 
         var second = await _host.RunPanel(_agent, id, coding: PanelOutcome.Problems);
 
@@ -464,7 +464,7 @@ public sealed class PanelTests : IAsyncLifetime
         // In the next round, the verdicts of the earlier round stay visible.
         Assert.Equal("build", (await _host.Send(new ClaimJobCommand(id))).Value.Job);
         await _host.Handoff(id, "build");
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed.", "None."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Fixed.", "None.", FeatureFile: "# Final"))).IsSuccess);
         await _host.Send(new ClaimJobCommand(id));
         await _host.Send(new RecordPanelVerdictCommand(id, PanelExperts.Security, PanelOutcome.Clear, "The second look is fine."));
         var comments = await Comments(id);
@@ -503,7 +503,7 @@ public sealed class PanelTests : IAsyncLifetime
     {
         var id = await AgentBuilding(title);
         await _host.Handoff(id, "build");
-        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None."))).IsSuccess);
+        Assert.True((await _host.Send(new SubmitForReviewCommand(id, "Tests pass.", "None.", FeatureFile: "# Final"))).IsSuccess);
         return id;
     }
 

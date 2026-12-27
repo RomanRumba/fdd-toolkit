@@ -1210,6 +1210,9 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Property<Guid?>("FeatureSetId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("GivenToAgentsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsStale")
                         .HasColumnType("boolean");
 
@@ -1272,6 +1275,12 @@ namespace Fdd.Persistence.Postgres.Migrations
                     b.Property<Guid?>("ReporterQuestionById")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ResultApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResultApprovedById")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReviewSummary")
                         .HasColumnType("text");
 
@@ -1319,6 +1328,14 @@ namespace Fdd.Persistence.Postgres.Migrations
 
                     b.Property<Guid?>("VisionId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("WaitsForHuman")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("WaitsForHumanReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.HasKey("Id");
 

@@ -22,6 +22,12 @@ public static class SettingKeys
     public const string CoreLowCutoff = "core.low-cutoff";
     public const string ClaimHours = "queue.claim-hours";
 
+    // Branches and checks. The commands run on the machine of the one who starts agents.
+    public const string FeatureBranches = "git.feature-branches";
+    public const string MainBranch = "git.main-branch";
+    public const string TestCommand = "checks.test";
+    public const string StyleCommand = "checks.style";
+
     // What AI agents (people of kind agent) may do on their own. Only a human changes these settings,
     // so an agent never gives itself more rights.
     public const string AgentsEnabled = "agents.enabled";
@@ -39,6 +45,7 @@ public static class SettingKeys
     public const string AgentsBugs = "agents.bugs";
     public const string AgentsSchema = "agents.schema";
     public const string AgentsMaxReviewRounds = "agents.max-review-rounds";
+    public const string AgentsPauseWhenWaiting = "agents.pause-when-waiting";
     public const string AgentsFeatureExperts = "agents.experts.feature";
     public const string AgentsAnalysisExperts = "agents.experts.analysis";
     public const string AgentsDesignExperts = "agents.experts.design";
@@ -72,6 +79,13 @@ public static class SettingKeys
             [CoreLowCutoff] = new(SettingKind.Fraction, "0.2"),
             // How long a developer's claim on an AI job lasts before someone else may take it.
             [ClaimHours] = new(SettingKind.Integer, "4", Min: 1, Max: 72),
+            // Each feature on its own branch, which goes back to the main branch when the feature is finished and the checks pass.
+            [FeatureBranches] = new(SettingKind.Boolean, "true"),
+            // Empty: the branch that is checked out at the first start, or the repository's default branch.
+            [MainBranch] = new(SettingKind.Text, ""),
+            // The commands that must pass before code is merged: build and tests, and the tool checks of the coding rules.
+            [TestCommand] = new(SettingKind.Text, ""),
+            [StyleCommand] = new(SettingKind.Text, ""),
             // The kill switch: false refuses every change an agent asks for.
             [AgentsEnabled] = new(SettingKind.Boolean, "true"),
             // Steps that decide what is built or accepted start with a human; the technical work starts with agents.
@@ -90,6 +104,8 @@ public static class SettingKeys
             [AgentsSchema] = new(SettingKind.Boolean, "false"),
             // After this many code reviews that asked for changes, agents stop building the feature: a human takes it.
             [AgentsMaxReviewRounds] = new(SettingKind.Integer, "3", Min: 1, Max: 20),
+            // A hand-off stops taking work while this many built features wait for a human's approval. 0: never.
+            [AgentsPauseWhenWaiting] = new(SettingKind.Integer, "0", Min: 0, Max: 100),
             // The experts of the agent panel at each gate, each a fresh agent session. One expert checks all areas before
             // there is code; the code, the last check before completion, gets one expert for each area.
             [AgentsFeatureExperts] = new(SettingKind.Experts, PanelExperts.General),
@@ -124,6 +140,8 @@ public enum SettingKind
     /// <summary>A number from 0 to 1.</summary>
     Fraction,
     Choice,
+    /// <summary>One line of free text; can be empty.</summary>
+    Text,
     /// <summary>Names of panel experts, separated by commas, in the order they are asked.</summary>
     Experts,
 }
@@ -159,6 +177,11 @@ public sealed record SettingDefinition(
                 return match is null
                     ? (null, $"Expected one of: {string.Join(", ", Choices ?? [])}.")
                     : (match, null);
+
+            case SettingKind.Text:
+                return value.Length > 500 || value.Any(char.IsControl)
+                    ? (null, "Expected one line of at most 500 characters.")
+                    : (value, null);
 
             case SettingKind.Experts:
                 var names = PanelExperts.Parse(value);

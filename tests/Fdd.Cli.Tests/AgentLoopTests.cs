@@ -168,7 +168,8 @@ public sealed class AgentLoopTests : IAsyncLifetime
         Assert.Equal(VisionStatus.Achieved, vision.Status);
         Assert.All(vision.Features, f => Assert.Equal(WorkItemStatus.Completed, f.Status));
 
-        Assert.Equal(main, await GitOk(Repository, "rev-parse", "main")); // a human merges the result
+        Assert.NotEqual(main, await GitOk(Repository, "rev-parse", "main")); // the achieved vision is merged
+        Assert.Equal("receipt", await GitOk(Repository, "show", "main:Receipt.cs"));
         Assert.Equal("receipt", await GitOk(Repository, "show", $"{branch}:Receipt.cs"));
         Assert.NotEqual(0, (await Git.Run(Repository, "show", $"{branch}:broken.txt")).ExitCode);
         Assert.Equal(branch, (await GitOk(Repository, "branch", "--list", "fdd/*", "--format=%(refname:short)")).Trim());
@@ -177,7 +178,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
         var comments = await Comments(vision.Features.Single(f => f.Title == "Total").Id);
         Assert.Contains(comments, c => c.Contains("TotalTests.Rounds failed"));
         Assert.Contains(await Comments(vision.Features.Single(f => f.Title == "Receipt").Id), c => c.Contains("conflicts with") && c.Contains("Receipt.cs"));
-        Assert.Contains($"merge it into main", _bed.Out.ToString());
+        Assert.Contains("is merged into main", _bed.Out.ToString());
     }
 
     [Fact]
@@ -216,7 +217,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
             return Task.FromResult<int?>(1);
         };
         Assert.Equal(1, await _bed.Run("agent", "loop", "--verify", "check"));
-        Assert.Contains("the tests fail on fdd/vis-", _bed.Out.ToString());
+        Assert.Contains("the checks fail on fdd/vis-", _bed.Out.ToString());
         Assert.Contains("before any agent works", _bed.Out.ToString());
     }
 
@@ -290,7 +291,7 @@ public sealed class AgentLoopTests : IAsyncLifetime
                     foreach (var task in build.Value.Tasks.Where(t => t.Status != WorkItemTaskStatus.Done))
                         Ok(await Send(agent, new UpdateTaskCommand(id, task.Id, WorkItemTaskStatus.Done)));
                 }
-                Ok(await Send(agent, new SubmitForReviewCommand(id, "Done.", "None.")));
+                Ok(await Send(agent, new SubmitForReviewCommand(id, "Done.", "None.", FeatureFile: "# Final")));
                 return job;
             case "complete":
                 Ok(await Send(agent, new ConfirmCompletionCommand(id, "# Final")));

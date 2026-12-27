@@ -16,6 +16,7 @@ internal sealed class SubmitFeatureHandler(FddDbContext db, ICurrentUser user, A
             .AsSplitQuery() // one query per collection: rows do not multiply
             .Include(w => w.Approvals)
             .Include(w => w.StatusHistory)
+            .Include(w => w.Documents.OrderByDescending(d => d.Version).Take(1)) // without approvers, it is the approved version
             .SingleOrDefaultAsync(w => w.Id == command.WorkItemId && w.ProjectId == user.ProjectId, ct);
         if (feature is null)
             return Error.NotFound($"No work item {command.WorkItemId} in this project.");

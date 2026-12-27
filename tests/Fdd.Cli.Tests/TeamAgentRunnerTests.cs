@@ -190,6 +190,71 @@ public sealed partial class TeamAgentRunnerTests : IAsyncLifetime
         Assert.Contains("1. A sale has a total. (not checked)", _bed.Out.ToString());
     }
 
+    [Fact]
+    public async Task A_hand_off_reads_and_claims_the_approved_features_over_the_server()
+    {
+        var token = await AgentWithToken("Agent One", "one@agents.local", "senior-developer");
+        var feature = await AcceptedFeature("Export the orders of a month");
+        var reference = WorkItem.RefFor(feature);
+        await StartServer();
+        _bed.Variables[TeamAgentQueue.TokenVariable] = token;
+        var seen = new List<string>();
+        _bed.AgentSession = (session, _) =>
+        {
+            seen.Add(session.Command.Single(a => a.StartsWith("/agent-work", StringComparison.Ordinal)));
+            return Task.FromResult<int?>(0); // ends well, but does nothing
+        };
+        Assert.Equal(1, await _bed.Run("agent", "hand-off", reference, "--url", "http://localhost/", "--no-verify"));
+
+        Assert.True(seen.Count == 2, _bed.Out.ToString() + _bed.Error);
+        Assert.All(seen, s => Assert.Equal($"/agent-work {feature} hand-off", s));
+        Assert.Contains("2 sessions failed, so it is left for you", _bed.Out.ToString());
+        Assert.Null(await ClaimedBy(feature));
+
+        Assert.Equal(0, await _bed.Run("agent", "hand-off", "--url", "http://localhost/", "--no-verify", "--once")); // all features
+        Assert.Equal(2, seen.Count); // the server remembers that it waits for a human
+    }
+
+    [Fact]
+    public async Task A_hand_off_waits_for_a_server_that_does_not_answer_and_then_goes_on()
+    {
+        var token = await AgentWithToken("Agent One", "one@agents.local", "senior-developer");
+        await AcceptedFeature("Export the orders of a month");
+        await StartServer();
+        var first = _server!;
+        var down = false;
+        _bed.HttpHandler = () => new Network(() => down ? null : _server!.GetTestServer());
+        _bed.Variables[TeamAgentQueue.TokenVariable] = token;
+        var sessions = 0;
+        _bed.AgentSession = (_, _) =>
+        {
+            down = ++sessions == 1;
+            return Task.FromResult<int?>(0);
+        };
+        var waits = 0;
+        _bed.Waiter = async (_, _) =>
+        {
+            if (++waits < 2)
+                return;
+            await StartServer(); // a new process, which does not know the old connection
+            down = false;
+        };
+
+        Assert.Equal(0, await _bed.Run("agent", "hand-off", "--url", "http://localhost/", "--no-verify", "--once"));
+
+        Assert.Equal((3, 2), (sessions, waits));
+        Assert.Single(_bed.Out.ToString().Split((char)10), l => l.Contains("The team server does not answer"));
+        await first.DisposeAsync();
+    }
+
+    /// <summary>Sends each request to the server that runs now, or fails when none does.</summary>
+    private sealed class Network(Func<TestServer?> server) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            server() is { } running ? new HttpMessageInvoker(running.CreateHandler()).SendAsync(request, cancellationToken)
+                : throw new HttpRequestException("No connection could be made.");
+    }
+
     // ---- Helpers ----
 
     private async Task StartServer()

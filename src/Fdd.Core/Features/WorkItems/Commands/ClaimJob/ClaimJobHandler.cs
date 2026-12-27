@@ -25,6 +25,8 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
         var job = isAgent ? item.AgentJob(settings, agentIds) : item.QueuedJob(settings);
         if (job is null && isAgent && item.IsWaitingForHumanReview(settings, agentIds))
             return Error.Conflict($"The agent panel sent \"{item.Title}\" to a human review. A human decides it now. Nothing was claimed.");
+        if (isAgent && item.WaitsForHuman is not null)
+            return Error.Conflict($"Agents left \"{item.Title}\" for a human: {item.WaitsForHumanReason} Nothing was claimed.");
         if (command.Job is { } expected && job is not null && !string.Equals(expected.Trim(), job, StringComparison.OrdinalIgnoreCase))
         {
             return Error.Conflict(job == Domain.WorkItems.WorkItem.BuildJob && expected.Trim().Equals(Domain.WorkItems.WorkItem.ReviewJob, StringComparison.OrdinalIgnoreCase)
@@ -38,12 +40,18 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
         if (job == WorkItem.BuildJob && item.IsEscalatedFromAgents(settings) && isAgent)
             return Error.Denied(AgentGuard.EscalatedMessage(item.RejectedCodeReviews));
 
+        if (isAgent && job is WorkItem.BuildJob or WorkItem.CompleteJob && item.IsHumansBuild(agentIds))
+            return Error.Denied($"A human builds \"{item.Title}\". It stays theirs until they give it to agents: /hand-off {item.Ref}. Nothing was claimed.");
+
         // The builder reviews their own code (through a fresh agent) only when no other developer could.
         var builderMayReview = job == Domain.WorkItems.WorkItem.ReviewJob && item.SubmittedForReviewById == user.PersonId
             && await db.IsOnlyDeveloperAsync(user.PersonId, user.ProjectId, ct);
         var claimed = item.Claim(user.PersonId, clock.GetUtcNow().UtcDateTime, settings, builderMayReview, job);
         if (!claimed.IsSuccess)
             return claimed.Error;
+
+        if (!isAgent)
+            item.TakenByHuman();
 
         var gate = WorkItem.IsPanelJob(job) ? item.PendingGate(settings, agentIds) : null;
         var handoffs = await Handoffs(item.Id, forPanel: gate is not null, ct);
@@ -65,7 +73,8 @@ internal sealed partial class ClaimJobHandler(FddDbContext db, ICurrentUser user
             gate,
             handoffs,
             gate is null ? null : await Gates(item, agentIds, ct),
-            gate is null ? null : await ExpertInstructions(WorkItem.ExpertOfJob(job)!, ct));
+            gate is null ? null : await ExpertInstructions(WorkItem.ExpertOfJob(job)!, ct),
+            gate == ReviewGate.Code ? await Documents.ApprovalChanges.SinceApproval(db, item.Id, ct) : null);
     }
 
     private async Task<string?> ExpertInstructions(string expert, CancellationToken ct) =>

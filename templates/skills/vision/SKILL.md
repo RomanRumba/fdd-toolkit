@@ -129,16 +129,20 @@ each one. Call `approve_vision` only when the user says so in clear words.
 Say also which experts check each gate (`list_panel_experts`) and that each one is an agent session for each feature. To
 change them, or to add an expert of the project's own, the user runs **/experts**.
 
-Then the user starts the loop in a terminal, in the project folder, with the project's own build and test command:
+The loop runs the project's checks: the settings `checks.test` (builds and tests) and `checks.style` (the tools under "Enforced by tools" in
+`docs/coding-rules.md`). When one is empty, save the command with `change_setting` after the user agrees. Then the user starts the loop in a
+terminal, in the project folder:
 
 ```powershell
 fdd agent add --name "Agent One" --roles developer,senior-developer
-fdd agent loop --verify "dotnet test"
+fdd agent loop
 ```
 
 One agent is enough: the agent panel reviews each gate in fresh sessions. Each session uses the tokens of the user's AI plan, so name
 the limits: `--max-sessions` (default 50; one feature takes about sixteen: four stages
 and four panels of three) and `--hours` (default 8).
 
-The code goes to the branch `fdd/vis-<id>`. The loop never changes the main branch. When the vision is achieved, the
-user tests that branch and merges it.
+The code goes to the branch `fdd/vis-<id>`, and each feature has its own branch from it. The main branch does not change while agents
+work. When the vision is achieved, the loop merges `fdd/vis-<id>` into the main branch on this computer, one time, after the checks
+passed on the result. It never pushes. A user who wants to test first and merge by hand sets `git.feature-branches` to false.
+When the main branch is open with changes that are not committed, the loop does not touch it: commit them, and run the loop again.

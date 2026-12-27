@@ -38,6 +38,7 @@ internal sealed class GetBuildHandler(FddDbContext db, ICurrentUser user) : IQue
             && await db.IsOnlyDeveloperAsync(submitter, user.ProjectId, ct);
 
         return new BuildView(item.Id, item.Ref, item.Status, done, tasks.Count, tasks, review, builder,
-            item.ReviewSummary, canComplete, item.FeatureFilePath, changes, reviewByFreshAgent, item.AsBuilt);
+            item.ReviewSummary, canComplete, item.FeatureFilePath, changes, reviewByFreshAgent, item.AsBuilt,
+            item.Status is WorkItemStatus.InReview ? await Documents.ApprovalChanges.SinceApproval(db, item.Id, ct) : null);
     }
 }

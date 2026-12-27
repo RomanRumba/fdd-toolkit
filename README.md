@@ -188,7 +188,7 @@ folder. In a team that uses a server: `fdd join --url <server> --code <codebase>
 
 - **`/build` and `/fix-bug` still change the code**, because that is their purpose. The commits carry the feature's ref
   (`FDD-1a2b3c4d`). Tell the agent when you do not want refs in the codebase; it then records the commit ids instead.
-- **`fdd agent run` and `fdd agent loop` do not work from a separate folder.** Their git worktrees need the code and the
+- **`fdd agent run`, `fdd agent hand-off` and `fdd agent loop` do not work from a separate folder.** Their git worktrees need the code and the
   skills in one repository.
 - **To keep FDD**, run `fdd adopt` in the FDD folder. It copies the files into the codebase, never overwrites one, and the
   records stay in the same database.
@@ -273,6 +273,7 @@ ends with the next step. These are the commands that you start yourself:
 | Developer | take the next feature | `/pick-up-feature <id>`, then `/analyze`, `/design`, `/build` |
 | Developer | fix a bug | `/fix-bug <id>` |
 | Senior developer | record what changed in the code without FDD | `/sync-code` |
+| Developer, project owner | let agents finish the approved features | `/hand-off`, then `fdd agent hand-off` |
 | Project owner | let agents build towards a finished app | `/vision`, then `fdd agent loop` |
 | Project owner | put features in order and plan them | `/features-list`, then `/plan` |
 | Anyone | change a feature that is complete | `/reopen-feature <id>` |
@@ -347,6 +348,7 @@ attachments, backups and upgrades.
 | Requirements, classes, schema changes, the core-system check | `/analyze`; starts automatically after the approval | developer |
 | Check an analysis with fresh eyes | `/criticize`; starts automatically after the analysis | developer |
 | Derive features from the model; group them into feature sets and subject areas | `/features-list` | project owner, senior developer |
+| Give approved features to agents that finish them | `/hand-off` | developer, project owner |
 | Describe the finished app, so agents build towards it | `/vision` | project owner |
 | Put the analyzed features in order; give each set a chief programmer and a month | `/plan` | project owner, stakeholders |
 | Design it as tasks | `/design` | developer, reviewed by a senior developer |
@@ -423,8 +425,8 @@ To let agents add features and finish them, ask your AI agent to turn on `agents
 `agents.complete-feature`. In solo, a submitted feature is accepted at once. In a team, the named approvers still
 approve it: turn on `agents.approve-feature` to let the agent panel decide the requests for a role or for an agent. A
 person named as approver still decides their own. The other rules stay: the code review must pass, and open review
-findings must be closed. "Complete" does not merge anything:
-the code stays on the branch `fdd/<ref>` until a human merges it.
+findings must be closed. `fdd agent run` does not merge anything: the code stays on the branch `fdd/<ref>` until a human merges it.
+`fdd agent hand-off` and `fdd agent loop` do: see [Branches and checks](#branches-and-checks).
 
 An agent works one job per session with `/agent-work`: `next_job` finds the most urgent job the agent may do (its own
 claims, then completions when they are allowed, panel jobs, revisions, fixes, builds, assessments, designs, analyses) and claims it, and the agent follows the
@@ -509,6 +511,77 @@ The machine needs no database. When the project folder already has the team serv
 `FDD_AGENT_TOKEN` or `--token-file <file>`, never from the command line, and the sessions get it the same way: no file
 holds it. The rules for agents are the same as in local mode, because the server enforces them.
 
+### Branches and checks
+
+Each feature is built on its own branch, `fdd/<ref>`, and goes back to the main branch when it is finished:
+
+| You run | Branch of a feature is made from | Merged into the main branch |
+|---|---|---|
+| `/build` | the main branch | when you confirm that the feature is complete |
+| `/hand-off` | `fdd/hand-off`, which holds the finished features that wait for your approval | after each feature: at once with `agents.complete-feature`, else after you approve the result |
+| `/vision` | `fdd/vis-<id>`, the branch of the vision | one time, when the vision is achieved |
+
+Before each merge, the newest main branch is brought in, the tests and the style tools must pass on the result, and the code
+review must have passed without open findings. Each feature is one merge commit, so `git revert -m 1 <commit>` takes it out. FDD
+never pushes. When the main branch is open in your folder with changes that are not committed, the programs do not touch it: they wait
+and tell you.
+
+| Setting | What it does | Default |
+|---|---|---|
+| `checks.test` | The command that builds and tests the project, such as `dotnet test` | empty |
+| `checks.style` | The command for the tools under "Enforced by tools" in `docs/coding-rules.md`, such as `dotnet format --verify-no-changes` | empty |
+| `git.main-branch` | The branch that finished work goes to | the branch that is open at the first start |
+| `git.feature-branches` | false: FDD merges nothing into the main branch, your team does it (for example with pull requests) | true |
+| `agents.pause-when-waiting` | A hand-off starts no new work while this many results wait for your approval; 0 is never | 0 |
+
+### The hand-off: agents finish approved features
+
+You write and approve the features; agents do the rest. `/hand-off` prepares the start, and this program does the work:
+
+```powershell
+fdd agent hand-off
+```
+
+It takes the approved features one after another until you press Ctrl+C, and waits when nothing is ready. The wait uses no
+tokens. With a feature, agents finish only that one:
+
+```powershell
+fdd agent hand-off FDD-1a2b3c4d
+```
+
+For each feature, fresh agents analyze it, design it, build it, review it in a panel and complete it. They go on from the
+stage where the feature is, also when a human or another agent did a part.
+
+- **Your approval.** With `agents.complete-feature` on, a feature is completed and merged when all checks pass. With it off (the
+  default), each result waits for you: `/hand-off approve <feature>` shows what was built and what changed since you approved the feature, and you
+  approve it or send it back. The other features go on meanwhile, with its code. A later feature reaches the main branch
+  after the earlier ones that it contains.
+- **Order.** A feature that you name (`/hand-off <feature>`) is next. Then agents finish work that has started before they
+  start a new feature. Then priority decides, then age. A feature waits for the features it builds on, and for their code to be in this
+  repository (`--allow-missing-code` starts it without).
+- **Your own work.** A build that you started stays yours until you give it to agents. They go on from the branch `fdd/<ref>`, and see only
+  commits: commit your changes there first (`/hand-off` does it with you).
+- **What agents may change.** The analysis, the design and the tasks. Small details that the write-up leaves open, such as the text
+  of a message: they record each one in the feature file. What the feature must do for its users stays your decision: they ask.
+- **A feature that needs a human does not stop the others.** Questions and failures are saved, also when the program stops. `/session-start` and
+  `get_hand_off` show them. After your answer (a comment), agents go on with the feature.
+- **Nothing without a review.** Code that changes after its review goes back to build, and is reviewed and approved again. The last session of a
+  feature can change only its feature file.
+- **Failures.** A feature whose sessions fail two times, or do nothing, is left for you. At a limit of your AI plan, or when sessions of different features fail one
+  after another, the program waits 15 minutes and tries again. It also waits for a team server that does not answer.
+- **Protection.** In an agent's session, git refuses a push and a change to any branch but the feature's own, and your git stash is kept. This stops mistakes; it is not a
+  security boundary, because agents run with your user's rights.
+- **When you take something back.** After you cancel a built feature, the program gives the command that takes its code out of `fdd/hand-off`, and
+  waits for that. Commits that you remove from the main branch do not come back.
+- **The report.** `<repository>.agents/hand-off-report.md` has a few lines about each finished feature: the merge commit, the size, the
+  sessions, and how the code differs from the design. To look at the code that waits for you: `git switch --detach fdd/hand-off`.
+- **Setup.** `fdd agent ready` must pass, and the checks must pass on the main branch, as for the vision loop below. `agents.confirm-analysis`
+  lets the panel confirm an analysis, so the feature does not wait for you there.
+- **Limits.** There is none unless you give `--max-sessions` or `--hours`. One feature uses about seven to nine sessions, more when a review
+  finds problems.
+- **One at a time.** One `hand-off` or `loop` runs in a repository. When a hand-off runs already, `fdd agent hand-off <feature>` puts that
+  feature next in it. `fdd agent run` does not start beside it. `--once` stops when nothing is ready.
+
 ### The vision loop: agents build the app until it is done
 
 Instead of single features, you can give agents the end state.
@@ -546,13 +619,13 @@ loop:
 ```powershell
 fdd agent ready
 fdd agent add --name "Agent One" --roles developer,senior-developer
-fdd agent loop --verify "dotnet test"
+fdd agent loop
 ```
 
-- **Your main branch does not change.** The code goes to the branch `fdd/vis-<id>`. When the vision is achieved, you
-  test that branch and merge it.
+- **Your main branch changes only at the end.** The code goes to the branch `fdd/vis-<id>`. When the vision is achieved and the checks
+  pass together with the newest main branch, the loop merges it. To test and merge it yourself, set `git.feature-branches` to false.
 - **The runner tests, not only the agent.** Before a feature is completed, the runner merges it with the features before
-  it and runs `--verify` in a clean checkout. When that fails, the feature goes back to build with the output.
+  it and runs the project's checks (`checks.test` and `checks.style`, or `--verify` and `--style`) in a clean checkout. When that fails, the feature goes back to build with the output.
 - **Only you write and approve the vision.** A change makes it a draft, and the loop stops until you approve it again.
   Agents can add only features that name one of its criteria, and never more than its `maxFeatures` (default 20).
 - **It stops** when the vision is achieved, at `--max-sessions` (50) or `--hours` (8), after three failed sessions in a
@@ -565,7 +638,7 @@ build and code review (on by default). Each feature of the vision passes **every
 else the loop waits for a human there. `/vision` asks you for them. The panel can always send a feature to a human.
 
 On a team server, give one token for each agent: `--token-file one.txt,two.txt`, or `FDD_AGENT_TOKEN` with commas.
-Run the loop on one machine: the vision's branch is in that clone, and the loop never pushes it.
+Run the loop on one machine: the branches are in that clone, and the loop never pushes them.
 
 Each session uses your AI plan. One feature takes about ten sessions: four stages, one expert at each of the first
 three gates and three for the code. Work that a panel sends back takes about four more. The loop has run with Claude Code
@@ -619,7 +692,7 @@ Notes:
 | `fdd backup [--out <file>]` | Copy the SQLite database, also while the server runs. `fdd restore` puts a copy back. SQL Server and PostgreSQL are backed up with their own tools. |
 | `fdd connection add \| secret \| list` | Connections to Azure DevOps, GitHub, Jira, Slack or an attachments folder. Secrets are typed at a hidden prompt. |
 | `fdd key` | Create the encryption key for connection secrets (`FDD_ENCRYPTION_KEY`). |
-| `fdd agent add \| list \| run` | AI agents. `add` and `list` in local mode; `run` in local mode or against a team server (`--url`, with the agent's token in `FDD_AGENT_TOKEN`). `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. |
+| `fdd agent add \| list \| run` | AI agents. `add` and `list` in local mode; `run` in local mode or against a team server (`--url`, with the agent's token in `FDD_AGENT_TOKEN`). `run` claims jobs as the agent and starts one headless agent session (Claude Code by default) for each, in a git worktree on the branch `fdd/<ref>` next to the repository, with a time limit. Branches with commits stay for a human to review and merge. `hand-off` and `loop`: see above. |
 | `fdd server init` | Set up a project on a team server. |
 | `fdd token create \| list \| revoke` | Personal access tokens on a team server. |
 

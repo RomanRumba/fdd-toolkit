@@ -1,6 +1,7 @@
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Domain.People;
+using Fdd.Core.Features.Documents;
 
 namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 
@@ -16,6 +17,7 @@ namespace Fdd.Core.Features.WorkItems.Commands.ClaimJob;
 public sealed record ClaimJobCommand(Guid WorkItemId, string? Job = null) : ICommand<Result<ClaimedJob>>;
 
 /// <summary>
+/// ChangesSinceApproval: for a panel job on the code, what changed in the write-up since its approval.
 /// ExpertInstructions: for a panel job of an expert that the project added, what it checks. Null for a built-in expert.
 /// </summary>
 public sealed record ClaimedJob(
@@ -29,7 +31,8 @@ public sealed record ClaimedJob(
     ReviewGate? Gate = null,
     IReadOnlyList<Handoff>? Handoffs = null,
     IReadOnlyList<GateDecision>? Gates = null,
-    string? ExpertInstructions = null);
+    string? ExpertInstructions = null,
+    DocumentChanges? ChangesSinceApproval = null);
 
 /// <summary>
 /// Where each review gate of the feature stands, so an expert does not assume an approval that nobody gave.

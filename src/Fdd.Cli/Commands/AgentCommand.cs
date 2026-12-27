@@ -1,6 +1,8 @@
 using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.People;
 using Fdd.Core.Domain.WorkItems;
+using Fdd.Core.Features.HandOff.Commands.GiveToAgents;
+using Fdd.Core.Features.HandOff.Queries.GetHandOff;
 using Fdd.Core.Features.People.Commands.AddPerson;
 using Fdd.Core.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,8 +24,11 @@ internal static class AgentCommand
         fdd agent run  [--agent <name, email or id>] [--jobs 1] [--parallel 1] [--timeout 60]
                        [--base <branch>] [--with <ai agent>] [--command "<command line>"]
         fdd agent run  --url <team server> [--token-file <file>] [same options, without --agent]
-        fdd agent loop --verify "<build and test command>" [--agents <a,b>] [--max-sessions 50] [--hours 8]
-                       [--timeout 60] [--verify-timeout 15] [--base <branch>] [--with ...] [--command ...]
+        fdd agent loop [--verify "<build and test command>"] [--style "<style command>"] [--agents <a,b>]
+                       [--max-sessions 50] [--hours 8] [--timeout 60] [--verify-timeout 15]
+                       [--base <branch>] [--with ...] [--command ...]
+        fdd agent hand-off [<feature>] [--once] [--poll 60] [--allow-missing-code]
+                       [--max-sessions <n>] [--hours <n>] [the other options of loop]
 
           AI agents are people of kind agent. The project's agents.* settings, which only a
           human changes, say which steps they may do. Adding features (agents.add-feature) and confirming
@@ -52,18 +57,42 @@ internal static class AgentCommand
 
           loop      Works towards the approved vision (/vision) until it is achieved: an agent checks the criteria and
                     adds the missing features, the agents design, build, review and complete them one by one, and
-                    then the criteria are checked again. The code goes to the branch fdd/vis-<id>, made from --base.
-                    A feature joins it only when it merges and --verify passes there; else it goes back to build.
-                    The loop never changes the base branch: test the result yourself, then merge it.
+                    then the criteria are checked again. The code goes to the branch fdd/vis-<id>, made from the
+                    main branch, and each feature has its own branch from it. A feature joins it only when it merges
+                    and the checks pass on the result; else it goes back to build. When the vision is achieved, its
+                    branch is merged into the main branch, after the checks passed on that result too.
                     It stops when the vision is achieved (exit code 0), or (exit code 1) at a limit, when something
                     waits for a human, or when a round adds nothing. Run it again to go on.
-                    It does not start when fdd agent ready finds gaps, or when --verify fails on the vision's
+                    It does not start when fdd agent ready finds gaps, or when the checks fail on the vision's
                     branch before any agent works.
                     Use agents with the roles developer,senior-developer. A panel of three fresh sessions
                     (security, hosting, coding) decides each review gate.
                     Default: all the project's agents. On a team server, give one token for each, with commas.
-                    --no-verify  Do not run tests; trust the agents. Not recommended.
-                    With claude, the first word of --verify (such as dotnet) is added to the tools it may run.
+                    --verify     Builds and tests the project. Default: the project setting checks.test.
+                    --style      Checks the coding style, as in docs/coding-rules.md. Default: checks.style.
+                    --no-verify  Run neither; trust the agents. Not recommended.
+                    --base       The main branch. Default: the branch that the shared branch was made from, else the
+                                 setting git.main-branch, else the branch that is checked out.
+                    With claude, the first word of each check (such as dotnet) is added to the tools it may run.
+                    The setting git.feature-branches: false means that you merge finished work yourself.
+                    Nothing is pushed. A main branch that is open with changes that are not committed is not touched.
+          hand-off  Takes the approved features (/new-feature, /approve-feature) and finishes each one: the agents
+                    analyze, design, build, review and complete it, from the stage where it is now. With <feature>
+                    (such as FDD-1a2b3c4d), only that one, then it stops. Else it goes on until you press Ctrl+C:
+                    when no feature is ready, it looks again every --poll seconds, which uses no tokens. --once stops
+                    then. A feature waits for the ones it builds on, and for their code to be in this repository
+                    (--allow-missing-code starts it without). One that needs a human is left, and the next one starts.
+                    A build that a human started stays theirs until they give it to agents (/hand-off <feature>, or name
+                    it here). Commit half-done work on the branch fdd/<ref>: the agents go on from there.
+                    Each feature has its own branch, made from fdd/hand-off, which holds the finished features that you
+                    did not approve yet, and follows the main branch. A finished feature is merged into the main branch
+                    when the checks pass on the result: at once with agents.complete-feature, else after you approve it
+                    (/hand-off approve <feature>), in the order in which they were built.
+                    When the AI service has a limit, or sessions of different features fail, it waits and tries again.
+                    There is no limit of sessions or hours unless you give one. It checks the setup and the tests
+                    first, as loop does, and never takes a feature of a vision. One loop or hand-off runs in a
+                    repository at a time: when a hand-off runs already, naming a feature puts it next in that one.
+                    A report of each feature: <repository>.agents/hand-off-report.md.
           --with    The AI agent CLI that does the jobs: claude (default), codex, gemini, copilot, cursor or
                     opencode. It must be on the PATH. Each gets the fdd server in its own way, acting as the
                     agent, and the token only in its environment. FDD_AGENT_WITH sets it too. Only
@@ -91,13 +120,13 @@ internal static class AgentCommand
         var teamUrl = args["url"] ?? new McpJsonFile(projectDirectory).ReadFddUrl();
         if (teamUrl is not null)
         {
-            if (action is not ("run" or "loop"))
+            if (action is not ("run" or "loop" or HandOffAction))
             {
                 await env.Error.WriteLineAsync(
                     $"fdd agent {action}: on a team server, add agents with add_person (agent: true), and make each a token with fdd token create on the server.");
                 return action is "add" or "list" ? 1 : await Usage(env);
             }
-            return await RunTeam(args, env, projectDirectory, teamUrl, loop: action == "loop", ct);
+            return await RunTeam(args, env, projectDirectory, teamUrl, loop: action is "loop" or HandOffAction, ct);
         }
 
         var (target, problem) = ConnectionCommand.Local(args, env);
@@ -118,10 +147,12 @@ internal static class AgentCommand
             "add" => await Add(args, env, services, ct),
             "list" => await List(env, services, ct),
             "run" => await RunLocal(args, env, services, projectDirectory, database, projectId, ct),
-            "loop" => await LoopLocal(args, env, services, projectDirectory, database, projectId, ct),
+            "loop" or HandOffAction => await LoopLocal(args, env, services, projectDirectory, database, projectId, ct),
             _ => await Usage(env),
         };
     }
+
+    private const string HandOffAction = "hand-off";
 
     private static async Task<int> Usage(CliEnvironment env)
     {
@@ -222,8 +253,8 @@ internal static class AgentCommand
         if (chosen.Count == 0 || (names is not null && chosen.Count != names.Length))
         {
             await env.Error.WriteLineAsync(all.Count == 0
-                ? "fdd agent loop: no agents in this project. Add two: fdd agent add --name <name> --roles developer,senior-developer."
-                : $"fdd agent loop: --agents does not match. Agents: {string.Join(", ", all.Select(a => a.Name))}.");
+                ? $"fdd agent {args.Action}: no agents in this project. Add two: fdd agent add --name <name> --roles developer,senior-developer."
+                : $"fdd agent {args.Action}: --agents does not match. Agents: {string.Join(", ", all.Select(a => a.Name))}.");
             return 2;
         }
 
@@ -236,17 +267,25 @@ internal static class AgentCommand
             {
                 if (server?.ActingAs(agent.Id) is not { } asAgent)
                 {
-                    await env.Error.WriteLineAsync("fdd agent loop: the fdd entry in .mcp.json has no --person. Run fdd init --force.");
+                    await env.Error.WriteLineAsync($"fdd agent {args.Action}: the fdd entry in .mcp.json has no --person. Run fdd init --force.");
                     return 1;
                 }
                 queues.Add(new LocalAgentQueue(CliServices.For(database, projectId, agent.Id, env.ConfigureServices), agent.Name, claimDuration, asAgent));
             }
-            return await Loop(args, env, queues, projectDirectory, ct);
+            return await Loop(args, env, queues, projectDirectory, Give, ct);
         }
         finally
         {
             foreach (var queue in queues)
                 await queue.DisposeAsync();
+        }
+
+        // Naming a feature is the user's own decision to give it to agents.
+        async Task<string?> Give(Guid feature, CancellationToken stop)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var given = await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(new GiveToAgentsCommand(feature), stop);
+            return given.IsSuccess ? null : given.Error!.Message;
         }
     }
 
@@ -305,7 +344,7 @@ internal static class AgentCommand
                 await env.Out.WriteLineAsync($"Team server {server}, signed in as the agent {queue.AgentName}.");
             }
             return limits is null
-                ? await Loop(args, env, queues, projectDirectory, ct)
+                ? await Loop(args, env, queues, projectDirectory, give: null, ct)
                 : await Work(args, env, queues[0], limits, projectDirectory, ct);
         }
         finally
@@ -320,7 +359,7 @@ internal static class AgentCommand
     /// <summary>The AI agent, the repository, the base branch and each agent's own MCP config; or the exit code.</summary>
     private static async Task<(Workspace? Work, int Exit)> Prepare(
         CliArgs args, CliEnvironment env, IReadOnlyList<IAgentQueue> queues, TimeSpan timeout, string projectDirectory,
-        CancellationToken ct, string? allowedTool = null)
+        CancellationToken ct, IEnumerable<string>? allowedTools = null)
     {
         var profileName = args["with"] ?? env.GetVariable("FDD_AGENT_WITH") ?? AgentProfile.Default;
         if (!AgentProfile.All.TryGetValue(profileName, out var profile))
@@ -358,43 +397,140 @@ internal static class AgentCommand
             sessions.Add(await SessionSetup.Prepare(profile, queue, agentsDirectory, Slug(queue.AgentName), ct));
         // Claude Code runs only the tools it is allowed: the project's own test tool is one of them in a loop.
         var template = args["command"] ?? env.GetVariable("FDD_AGENT_COMMAND")
-            ?? profile.Command + (allowedTool is not null && profile.Name == "claude" ? " " + AgentProfile.ShellRules(allowedTool) : "");
+            ?? profile.Command + (profile.Name == "claude" ? string.Concat((allowedTools ?? []).Distinct().Select(t => " " + AgentProfile.ShellRules(t))) : "");
         return (new Workspace(new SessionRunner(env, profile, template, repository, projectDirectory, agentsDirectory, timeout), sessions, baseBranch), 0);
     }
 
-    /// <summary>`fdd agent loop`: the agents work towards the approved vision (see AgentLoop).</summary>
-    private static async Task<int> Loop(CliArgs args, CliEnvironment env, IReadOnlyList<IAgentQueue> queues, string projectDirectory, CancellationToken ct)
+    /// <summary>`fdd agent loop` (see AgentLoop) and `fdd agent hand-off` (see HandOffLoop): the same options and checks.</summary>
+    private static async Task<int> Loop(
+        CliArgs args, CliEnvironment env, IReadOnlyList<IAgentQueue> queues, string projectDirectory,
+        Func<Guid, CancellationToken, Task<string?>>? give, CancellationToken ct)
     {
-        if (!TryInt(args["max-sessions"], 50, 1, 1000, out var maxSessions) || !TryInt(args["hours"], 8, 1, 168, out var hours)
-            || !TryInt(args["timeout"], 60, 1, 24 * 60, out var minutes) || !TryInt(args["verify-timeout"], 15, 1, 24 * 60, out var verifyMinutes))
+        var handOff = args.Action == HandOffAction;
+        if (!TryInt(args["max-sessions"], handOff ? int.MaxValue : 50, 1, 1000, out var maxSessions) || !TryInt(args["hours"], handOff ? 0 : 8, 1, 168, out var hours)
+            || !TryInt(args["timeout"], 60, 1, 24 * 60, out var minutes) || !TryInt(args["verify-timeout"], 15, 1, 24 * 60, out var verifyMinutes)
+            || !TryInt(args["poll"], 60, 5, 3600, out var poll))
         {
-            await env.Error.WriteLineAsync("fdd agent loop: --max-sessions is 1 to 1000, --hours 1 to 168, --timeout and --verify-timeout 1 to 1440 minutes.");
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: --max-sessions is 1 to 1000, --hours 1 to 168, --timeout and --verify-timeout 1 to 1440 minutes, --poll 5 to 3600 seconds.");
             return 2;
         }
-        var verify = args["verify"] is { } line ? Tokenize(line) : null;
-        if (verify is null or { Count: 0 } && !args.Has("no-verify"))
+        HandOffSettings? settings;
+        try
+        {
+            settings = (await queues[0].HandOff(null, ct)).HandOff?.Settings;
+        }
+        catch (QueueUnavailableException e)
+        {
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: {e.Message}");
+            return 1;
+        }
+        var test = args["verify"] ?? settings?.TestCommand;
+        if (string.IsNullOrWhiteSpace(test) && !args.Has("no-verify"))
         {
             await env.Error.WriteLineAsync(
-                "fdd agent loop: give the command that builds and tests the project, for example --verify \"dotnet test\" or --verify \"npm test\". " +
-                "The loop runs it before a feature is completed. --no-verify trusts the agents instead.");
+                $"fdd agent {args.Action}: give the command that builds and tests the project, for example --verify \"dotnet test\" or --verify \"npm test\". " +
+                "To save it for the project, a human sets checks.test (/setup-project). It runs before code is merged. --no-verify trusts the agents instead.");
             return 2;
         }
-        if (args.Has("no-verify"))
-            verify = null;
+        IReadOnlyList<IReadOnlyList<string>> checks = args.Has("no-verify") ? []
+            : [.. new[] { test, args["style"] ?? settings?.StyleCommand }.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => Tokenize(c!))];
 
-        var (work, exit) = await Prepare(args, env, queues, TimeSpan.FromMinutes(minutes), projectDirectory, ct, verify?[0]);
+        var (work, exit) = await Prepare(args, env, queues, TimeSpan.FromMinutes(minutes), projectDirectory, ct, checks.Select(c => c[0]));
         if (work is null)
             return exit;
         if (await SetupReadiness.Gaps(projectDirectory, ct) is { Count: > 0 } gaps)
         {
-            await env.Error.WriteLineAsync("fdd agent loop: " + SetupReadiness.Explain(gaps));
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: " + SetupReadiness.Explain(gaps));
             return 1;
         }
+        if (LockAgents(work.Runner.AgentsDirectory) is not { } only)
+        {
+            return await AlreadyRuns(args, env, queues[0], work.Runner.AgentsDirectory, give, ct);
+        }
+        await using var _ = only;
+        await File.WriteAllTextAsync(Path.Combine(work.Runner.AgentsDirectory, RunningFile), $"{args.Action} {args.Target}".Trim(), ct);
+        var baseBranch = args["base"] ?? await MainBranch(work.Runner.Repository, settings?.MainBranch, work.BaseBranch);
         var profile = work.Runner.Profile;
         await env.Out.WriteLineAsync($"{string.Join(", ", queues.Select(q => q.AgentName))} with {profile.DisplayName}"
-            + (profile.Tried ? "" : NotTried) + $", from {work.BaseBranch}.");
-        var limits = new LoopLimits(maxSessions, TimeSpan.FromHours(hours), TimeSpan.FromMinutes(minutes), verify, TimeSpan.FromMinutes(verifyMinutes));
-        return await new AgentLoop(env, queues.Zip(work.Sessions).ToList(), work.Runner, work.BaseBranch, limits, TimeProvider.System).Run(ct);
+            + (profile.Tried ? "" : NotTried) + $", from {baseBranch}.");
+        var limits = new LoopLimits(maxSessions, hours == 0 ? TimeSpan.MaxValue : TimeSpan.FromHours(hours), TimeSpan.FromMinutes(minutes), checks,
+            TimeSpan.FromMinutes(verifyMinutes), settings?.FeatureBranches ?? true, args["base"] is not null);
+        if (handOff)
+        {
+            var options = new HandOffOptions(args.Target, args.Has("once"), TimeSpan.FromSeconds(poll), args.Has("allow-missing-code"), give);
+            return await new HandOffLoop(env, queues.Zip(work.Sessions).ToList(), work.Runner, baseBranch, limits, options, TimeProvider.System).Run(ct);
+        }
+        try
+        {
+            return await new AgentLoop(env, queues.Zip(work.Sessions).ToList(), work.Runner, baseBranch, limits, TimeProvider.System).Run(ct);
+        }
+        catch (QueueUnavailableException e)
+        {
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: {e.Message} Run the same command again to go on.");
+            return 1;
+        }
+    }
+
+    /// <summary>What the loop that holds the lock works on: the action, and the feature when one was named.</summary>
+    private const string RunningFile = "loop.txt";
+
+    /// <summary>The main branch: the project's setting, else the current one, unless that is a branch of FDD's own work.</summary>
+    private static async Task<string> MainBranch(string repository, string? setting, string current)
+    {
+        if (!string.IsNullOrWhiteSpace(setting))
+            return setting.Trim();
+        if (current != "HEAD" && !current.StartsWith("fdd/", StringComparison.Ordinal))
+            return current;
+        var (code, remote) = await Git.Run(repository, "symbolic-ref", "--short", "refs/remotes/origin/HEAD");
+        foreach (var name in new[] { code == 0 ? remote["origin/".Length..] : "main", "main", "master" })
+        {
+            if ((await Git.Run(repository, "rev-parse", "--verify", "--quiet", $"refs/heads/{name}")).ExitCode == 0)
+                return name;
+        }
+        return current;
+    }
+
+    /// <summary>A loop works here already. When it is a hand-off of all features, a named one goes first in it.</summary>
+    private static async Task<int> AlreadyRuns(
+        CliArgs args, CliEnvironment env, IAgentQueue queue, string agentsDirectory, Func<Guid, CancellationToken, Task<string?>>? give, CancellationToken ct)
+    {
+        var file = Path.Combine(agentsDirectory, RunningFile);
+        var running = File.Exists(file) ? await File.ReadAllTextAsync(file, ct) : "";
+        if (args.Action != HandOffAction || args.Target is null || running != HandOffAction)
+        {
+            await env.Error.WriteLineAsync(
+                $"fdd agent {args.Action}: {(running.Length > 0 ? $"fdd agent {running}" : "another fdd agent loop or hand-off")} works in this repository already. Stop it first.");
+            return 1;
+        }
+        if (give is null)
+        {
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: a hand-off runs here already. To put the feature next in it, say /hand-off {args.Target} to your AI agent.");
+            return 1;
+        }
+        var (view, problem) = await queue.HandOff(args.Target, ct);
+        if (view?.Features.Single() is not { } feature || (problem = await give(feature.Id, ct)) is not null)
+        {
+            await env.Error.WriteLineAsync($"fdd agent {args.Action}: {problem}");
+            return 1;
+        }
+        await env.Out.WriteLineAsync($"A hand-off runs here already. It takes {feature.Ref} \"{feature.Title}\" next.");
+        return 0;
+    }
+
+    /// <summary>One loop for each repository: two of them would use the same worktrees. The file is free again when the process ends.</summary>
+    private static FileStream? LockAgents(string agentsDirectory, bool shared = false)
+    {
+        try
+        {
+            // Several `fdd agent run` may work side by side, but none of them beside a loop: both would use the same worktrees.
+            var path = Path.Combine(agentsDirectory, "loop.lock");
+            return shared ? new FileStream(path, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read)
+                : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private const string NotTried = " (built from its documentation, not yet tried in a real run)";
@@ -406,6 +542,9 @@ internal static class AgentCommand
         var (work, exit) = await Prepare(args, env, [queue], limits.Timeout, projectDirectory, ct);
         if (work is null)
             return exit;
+        if (LockAgents(work.Runner.AgentsDirectory, shared: true) is not { } used)
+            return await AlreadyRuns(args, env, queue, work.Runner.AgentsDirectory, give: null, ct);
+        await using var inUse = used;
         var (runner, sessions, baseBranch) = work;
         var (profile, session) = (runner.Profile, sessions[0]);
 
@@ -445,7 +584,7 @@ internal static class AgentCommand
                 bool ok;
                 try
                 {
-                    ok = await runner.RunJob(job, queue, session, baseBranch, ct);
+                    (ok, _) = await runner.RunJob(job, queue, session, baseBranch, ct, prompt: null, removeWhenIn: baseBranch);
                 }
                 finally
                 {

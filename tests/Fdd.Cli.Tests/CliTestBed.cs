@@ -72,6 +72,12 @@ internal sealed class CliTestBed : IDisposable
     /// <summary>Stands in for the agent session `fdd agent run` starts; null starts the real command.</summary>
     public Func<AgentSession, CancellationToken, Task<int?>>? AgentSession { get; set; }
 
+    /// <summary>Stands in for the wait of a loop that has no work.</summary>
+    public Func<TimeSpan, CancellationToken, Task>? Waiter { get; set; }
+
+    /// <summary>Stands in for Ctrl+C; null for the test's own token.</summary>
+    public CancellationToken? Stop { get; set; }
+
     public StringWriter Out { get; private set; } = new();
     public StringWriter Error { get; private set; } = new();
 
@@ -93,8 +99,9 @@ internal sealed class CliTestBed : IDisposable
             name => Variables.TryGetValue(name, out var value) ? value : null,
             HttpHandler,
             AgentSession,
-            RuntimeInstaller);
-        return await Cli.Run(args, env, TestContext.Current.CancellationToken);
+            RuntimeInstaller,
+            Waiter);
+        return await Cli.Run(args, env, Stop ?? TestContext.Current.CancellationToken);
     }
 
     public void Dispose() => DeleteFolder(_root);

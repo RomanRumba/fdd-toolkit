@@ -19,6 +19,7 @@ internal sealed class WorkItemConfiguration : EntityConfiguration<WorkItem>
         b.Property(w => w.Description).IsRequired();
         b.Property(w => w.FeatureFilePath).HasMaxLength(Lengths.Path);
         b.Property(w => w.DeliveredIn).HasMaxLength(WorkItem.DeliveredInLength);
+        b.Property(w => w.WaitsForHumanReason).HasMaxLength(WorkItem.HumanReasonLength);
         b.Property(w => w.PanelSubject).HasMaxLength(40);
         b.Property(w => w.PanelRoundExperts).HasMaxLength(PanelExperts.ListLength).IsRequired();
         b.Property(w => w.PanelDone).HasMaxLength(PanelExperts.ListLength).IsRequired();

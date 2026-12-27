@@ -45,6 +45,9 @@ public sealed class ProjectSettings
     /// <summary>Whether agents may do the step that this agent setting (agents.*) controls.</summary>
     public bool AgentsMay(string agentStepKey) => Bool(agentStepKey);
 
+    public bool FeatureBranches => Bool(SettingKeys.FeatureBranches);
+    public int AgentsPauseWhenWaiting => Int(SettingKeys.AgentsPauseWhenWaiting);
+
     public int AgentsMaxReviewRounds => Int(SettingKeys.AgentsMaxReviewRounds);
 
     /// <summary>The experts of the agent panel at a review gate, in the order they are asked.</summary>

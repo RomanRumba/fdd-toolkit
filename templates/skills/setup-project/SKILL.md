@@ -145,6 +145,10 @@ Then check the best practices as above, against the rules that you found:
    developer wants to revisit (how many approvals, 0 for none; design and code review, DBA sign-off,
    confirmations, automatic analysis and criticism, sync winner, knowledge window, core cutoffs) and change them with `change_setting`, or switch
    preset with `apply_preset`.
+   **Branches and checks**: `git.main-branch` (the branch that finished work goes to), `checks.test` (one command that builds and tests the
+   project) and `checks.style` (one command for the tools under "Enforced by tools"; empty when there is none). Propose them from the coding rules and the
+   CI files, run each one, and save it when it passes. FDD builds each feature on a branch `fdd/<ref>` and merges it into the
+   main branch when these checks pass. When the team merges in its own way (pull requests), set `git.feature-branches` to false.
    If AI agents will work on the project on their own, add each one with `add_person` and `agent: true` (an email
    of its own, such as builder-1@agents.local, and the roles it needs). Then go through the `agents.*` settings
    with the developer: which steps agents may do. Adding features (`agents.add-feature`), approving them
@@ -177,7 +181,7 @@ each with `/new-feature`; the developer chooses which.
 When a setup document is still the template, say which one, and that /design, /build and /review cannot check
 against it until it is filled in.
 
-**Before agents work alone** (`/vision` and `fdd agent loop`), the setup must be complete: every required section of
+**Before agents work alone** (`/hand-off`, `/vision` and `fdd agent loop`), the setup must be complete: every required section of
 the documents above filled in, the domain model, at least one decision record, the walking skeleton for a new
 project, and the project's tests passing. Commit the documents, then run `fdd agent ready` in a terminal: it lists
 what is still missing.

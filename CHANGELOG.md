@@ -10,6 +10,44 @@ fdd update
 
 Each release states its last migration and whether `fdd downgrade` to the release before it deletes data.
 
+## Unreleased
+
+Last migration: `HandOffState`. `fdd downgrade` to 0.22.0 deletes what it added: questions of agents, features given to agents, and approvals
+of a result. Not tested with a real agent: the hand-off was tested with a stand-in for the agent sessions.
+
+### Added
+- **`/hand-off`: agents finish approved features.** `fdd agent hand-off` takes the approved features one after another, until you stop it, and
+  waits when nothing is ready. With a feature, agents finish only that one, or put it next in a hand-off that runs already. They go on from the
+  stage where it is, also from half-done work on the branch `fdd/<ref>`. One that needs a human does not stop the others.
+- **Finished work is merged into the main branch.** Each feature has its own branch. The program makes the merge commit in a folder of its own, runs
+  the project's checks on it, and only then moves the main branch. It never pushes, and does not touch a main branch that is open with changes that are not
+  committed. New settings: `checks.test`, `checks.style`, `git.main-branch` and `git.feature-branches`.
+- **You can approve a result.** With `agents.complete-feature` off, a built and reviewed feature waits for `/hand-off approve <feature>`, and the other
+  features go on with its code. `agents.pause-when-waiting` stops new work when too many results wait.
+- Agents leave a question or a failure on record (`leave_for_human`), so no agent takes the feature again until a human acts, also after a new start.
+- A build that a human started stays theirs until they give it to agents (`give_to_agents`).
+- Reviewers see what changed in the feature file since a human approved it (`changesSinceApproval`).
+- Code that changes after its review goes back to build, and needs a new review and approval. An agent's failed reviews count again from the last time that
+  a human gave the feature to agents or sent it back.
+- In an agent's session, git refuses a push and a change to any branch but its own.
+- In a hand-off, agents may correct the analysis and the design, and fill in small details. They record each detail in the feature
+  file, and the agent panel checks it. What a feature must do stays a human decision.
+- MCP tools `get_hand_off`, `give_to_agents`, `approve_result` and `leave_for_human`. `next_job` has the new parameters `handOff` and `feature`.
+
+### Changed
+- **`fdd agent loop` merges an achieved vision into the main branch**, after the checks passed. Before, a human did it. Set `git.feature-branches` to
+  false to keep that. During the loop, new commits of the main branch come to the vision's branch.
+- `/build` works on a branch `fdd/<ref>` and merges it into the main branch at the end.
+- `submit_for_review` needs `featureFile` from an agent, when the feature has a feature file.
+- The runners wait for a team server that does not answer, or say so and stop, instead of ending with an error.
+- Ctrl+C stops `fdd agent` commands neatly. A hand-off releases its feature first.
+- Only one `fdd agent loop` or `hand-off` runs in a repository at a time, and `fdd agent run` does not start beside it.
+- A session that starts from inside Claude Code no longer gets its `CLAUDECODE` variable.
+
+### Fixed
+- In a project without approvers, the accepted version of a feature was not marked as the approved one, so later changes were not shown.
+- A warning of git is no longer read as the name of a file.
+
 ## 0.22.0
 
 Last migration: `AsBuilt`. A downgrade to 0.21.0 deletes the lists of differences between the code and the design.

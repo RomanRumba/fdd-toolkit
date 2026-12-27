@@ -5,12 +5,13 @@ namespace Fdd.Cli.Commands;
 /// </summary>
 internal sealed class CliArgs
 {
-    private static readonly HashSet<string> FlagNames = ["force", "help", "version", "update", "yes", "no-skills", "no-verify"];
+    private static readonly HashSet<string> FlagNames = ["force", "help", "version", "update", "yes", "no-skills", "no-verify", "once", "allow-missing-code"];
 
-    private CliArgs(string? command, string? action, Dictionary<string, string> options, HashSet<string> flags, List<string> problems)
+    private CliArgs(string? command, string? action, string? target, Dictionary<string, string> options, HashSet<string> flags, List<string> problems)
     {
         Command = command;
         Action = action;
+        Target = target;
         Options = options;
         Flags = flags;
         Problems = problems;
@@ -20,6 +21,9 @@ internal sealed class CliArgs
 
     /// <summary>The second word, for commands with sub-actions: `fdd connection add`.</summary>
     public string? Action { get; }
+
+    /// <summary>The third word, only for `fdd agent hand-off <feature>`.</summary>
+    public string? Target { get; }
 
     public IReadOnlyDictionary<string, string> Options { get; }
     public IReadOnlySet<string> Flags { get; }
@@ -33,6 +37,7 @@ internal sealed class CliArgs
     {
         string? command = null;
         string? action = null;
+        string? target = null;
         var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var problems = new List<string>();
@@ -51,6 +56,8 @@ internal sealed class CliArgs
                     command = arg.ToLowerInvariant();
                 else if (action is null)
                     action = arg.ToLowerInvariant();
+                else if (target is null && command == "agent" && action == "hand-off")
+                    target = arg;
                 else
                     problems.Add($"Unexpected argument \"{arg}\".");
                 continue;
@@ -74,6 +81,6 @@ internal sealed class CliArgs
                 problems.Add($"--{name} needs a value.");
         }
 
-        return new CliArgs(command, action, options, flags, problems);
+        return new CliArgs(command, action, target, options, flags, problems);
     }
 }

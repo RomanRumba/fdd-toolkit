@@ -2,6 +2,7 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.WorkItems;
 using Fdd.Core.Features.Analysis.Queries.GetAnalysis;
 using Fdd.Core.Features.Design.Queries.GetDesign;
+using Fdd.Core.Features.Documents;
 
 namespace Fdd.Core.Features.Build.Queries.GetBuild;
 
@@ -15,6 +16,7 @@ public sealed record GetBuildQuery(Guid WorkItemId) : IQuery<Result<BuildView>>;
 /// The review is pending and no other developer is in the project: the builder starts a fresh agent with /review to do it.
 /// </param>
 /// <param name="AsBuilt">How the code differs from the analysis and the design, or "none"; null before the first submission.</param>
+/// <param name="ChangesSinceApproval">In review: what changed in the write-up since its approval, without Analysis and Design.</param>
 public sealed record BuildView(
     Guid WorkItemId,
     string Ref,
@@ -29,4 +31,5 @@ public sealed record BuildView(
     string? FeatureFilePath,
     IReadOnlyList<SchemaChangeView> SchemaChanges,
     bool ReviewByFreshAgent = false,
-    string? AsBuilt = null);
+    string? AsBuilt = null,
+    DocumentChanges? ChangesSinceApproval = null);

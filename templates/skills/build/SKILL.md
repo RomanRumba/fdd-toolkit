@@ -21,6 +21,16 @@ If no id was given, call `session_start` and offer the items under *buildWork*. 
 `job: "build"`. Claiming a ready design starts its build; from then on a change to what the feature
 must do is a new feature. How the code does it may still change: the design is a plan, and section 4 updates the records. Claim again whenever you continue, to renew the claim.
 
+**The branch.** Each feature is built on its own branch, `fdd/<ref>` in small letters (`fdd/fdd-1a2b3c4d`), made from the main branch.
+Skip this when `get_settings` shows `git.feature-branches` false (then the team decides the branches), and when a runner started you
+(**agent-work**): you are on the branch already.
+
+- The branch exists: `git switch fdd/<ref>`.
+- Else make it from the main branch (the setting `git.main-branch`; when it is empty, `origin/HEAD`, `main` or `master`):
+  `git switch -c fdd/<ref> <main branch>`. Commits of this feature on another branch, or a branch that the developer chose: ask, and go
+  on there when they say so.
+- When `git status` shows changes that are not part of this feature, tell the developer first. Never stash, reset or delete them.
+
 ## 2. Read
 
 - `get_build`: the tasks, their progress, and **ref**, the reference every commit message must carry.
@@ -92,7 +102,8 @@ When every task is done or skipped:
     this comparison. After a review that asked for changes, do this step again, and give the whole list again.
 - Check the **definition-of-done** skill item by item and tell the developer what is met and what is not.
 - If the project reviews code (`get_build` review is not `NotRequired`), call `submit_for_review` with a short
-  summary of what changed and where, and the differences in `asBuilt`. When the schema changes in the code differ from the
+  summary of what changed and where, the differences in `asBuilt`, and the whole text of the feature file in `featureFile`: the reviewer
+  sees from it what changed since the approval. When the schema changes in the code differ from the
   recorded ones, give the complete new list in `schemaChanges`. Then look at `reviewByFreshAgent` in the result:
   - `false`: another developer reviews it with /review. Tell the developer that the code waits for review.
   - `true`: no other developer is in the project. Do not review it yourself. Start a fresh agent (a subagent) at
@@ -108,7 +119,8 @@ only under the rules of the **agent-work** skill:
 
 1. Check the feature file for open questions nobody answered, and `list_comments` for open findings. Show them to
    the developer. A review finding of `minor` or worse must be closed before completion, also after a passed review:
-   fix it (a commit with the ref) and close it with `dismiss_finding` and `fixed: true`, or dismiss it with the
+   fix it (a commit with the ref) and close it with `dismiss_finding` and `fixed: true` (an agent that works alone does not fix code
+   here: see **agent-work**), or dismiss it with the
    developer's reason, or report it with `/new-bug` and dismiss it naming the bug. An open question that
    stays open goes on as a class note ("Open question: …", pinned) on the class it concerns, because the feature file
    leaves the repo when the feature is completed.
@@ -119,5 +131,18 @@ only under the rules of the **agent-work** skill:
    describes, correct the file and commit it. Then call `complete_feature` with the file's final content. Give `asBuilt`
    (the whole list, or "none") when there was no review, or when such a fix changed the list.
 4. Delete the file named in `fileToRemove` from the repo, and commit with the ref.
-5. If `unappliedSchemaChanges` is not empty, tell the developer which changes still need applying to the real
+5. **Merge** the branch into the main branch, unless `git.feature-branches` is false or a runner started you. The developer's confirmation
+   of the completion is also the yes for this merge; say so when you ask for it.
+   - **Look for code of other features first.** A branch that agents made can hold features that nobody approved yet. `git config
+     --get-all fdd.joined` gives a line for each: the work item id, its last commit, its merge commit. For each line of another feature, when
+     `git merge-base --is-ancestor <last commit> fdd/<ref>` succeeds and the same check against the main branch does not, call
+     `get_work_item`. When one of them is not `Completed`, or you cannot find out, do not merge: name it, and say that a human approves it
+     first (`/hand-off approve <feature>`).
+   - Bring in the newest main branch: `git merge <main branch>` on the feature's branch. Resolve conflicts with the developer.
+   - Run the project's checks on the result: the commands in `checks.test` and `checks.style`, or those in `coding-rules.md`. When one
+     fails, fix it on the branch first. Never merge code that fails.
+   - `git switch <main branch>`, then `git merge --no-ff -m "Merge FDD-1a2b3c4d: <title>" fdd/<ref>`, then `git branch -d fdd/<ref>`.
+   - Do not push. When the team merges through pull requests, or the main branch is protected, do not merge: tell the developer
+     that the branch is ready.
+6. If `unappliedSchemaChanges` is not empty, tell the developer which changes still need applying to the real
    database.

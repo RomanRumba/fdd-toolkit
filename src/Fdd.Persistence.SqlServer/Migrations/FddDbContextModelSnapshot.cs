@@ -1210,6 +1210,9 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<Guid?>("FeatureSetId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("GivenToAgentsAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IsStale")
                         .HasColumnType("bit");
 
@@ -1272,6 +1275,12 @@ namespace Fdd.Persistence.SqlServer.Migrations
                     b.Property<Guid?>("ReporterQuestionById")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ResultApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ResultApprovedById")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ReviewSummary")
                         .HasColumnType("nvarchar(max)");
 
@@ -1319,6 +1328,14 @@ namespace Fdd.Persistence.SqlServer.Migrations
 
                     b.Property<Guid?>("VisionId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("WaitsForHuman")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("WaitsForHumanReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.HasKey("Id");
 

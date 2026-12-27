@@ -12,7 +12,12 @@ namespace Fdd.Core.Features.WorkItems.Queries.FindNextJob;
 /// True: only jobs on features of the approved vision. False: an agent gets none of those, because the code of a vision
 /// is built on its own branch by `fdd agent loop`. Humans see every job.
 /// </param>
-public sealed record FindNextJobQuery(bool Vision = false) : IQuery<NextJobs>;
+/// <param name="HandOff">
+/// True: only approved features that are not of a vision, for `fdd agent hand-off`. A feature waits for the ones it
+/// builds on, and a build that a human holds is not taken (see get_hand_off).
+/// </param>
+/// <param name="Feature">With <paramref name="HandOff"/>: only this feature, also when a human started its build.</param>
+public sealed record FindNextJobQuery(bool Vision = false, bool HandOff = false, Guid? Feature = null) : IQuery<NextJobs>;
 
 public sealed record NextJobs(IReadOnlyList<NextJob> Jobs);
 

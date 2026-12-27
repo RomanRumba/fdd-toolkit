@@ -2,16 +2,21 @@ using Fdd.Core.Abstractions;
 using Fdd.Core.Domain.Schema;
 using Fdd.Core.Features.Analysis.Queries.GetAnalysis;
 using Fdd.Core.Persistence;
+using Fdd.Core.Security;
+using Fdd.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fdd.Core.Features.Review.Commands.ConfirmCompletion;
 
-internal sealed class ConfirmCompletionHandler(FddDbContext db, ICurrentUser user, TimeProvider clock)
+internal sealed class ConfirmCompletionHandler(FddDbContext db, ICurrentUser user, TimeProvider clock, AgentGuard guard)
     : ICommandHandler<ConfirmCompletionCommand, Result<Completion>>
 {
     public async Task<Result<Completion>> Handle(ConfirmCompletionCommand command, CancellationToken ct)
     {
         var item = await db.LoadWorkItemForBuildAsync(command.WorkItemId, user.ProjectId, ct);
+        // An agent completes what a human approved, or decides it alone when the project lets agents do that.
+        if (await guard.CheckAsync(item?.ResultApprovedAt is null ? SettingKeys.AgentsCompleteFeature : null, ct) is { } refused)
+            return refused;
         if (item is null)
             return Error.NotFound($"No work item {command.WorkItemId} in this project.");
 

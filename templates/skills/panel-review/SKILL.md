@@ -57,6 +57,16 @@ Do not check the work against the changed rule only: check it against the old ru
 rule in your verdict. Choose `humanReview` when the change makes a rule weaker, allows what was not allowed, or is
 in the list of your area below. A change that only adds a detail, and that the feature or the vision needs, can be `clear`.
 
+**Changes since the approval.** At the gate `Code`, `changesSinceApproval` (in the claim and in `get_build`) shows how the feature file
+differs from the text that was approved. The coding and the general expert read every line of it. A correction that makes the text agree with the code, without
+a difference for a user of the feature, is fine. Choose `humanReview` when a step, a rule, an amount, a limit, a permission or the data that is kept is different
+from the approved text, also when the change is good, and quote the old and the new line. When a human agreed to it in a
+comment, it is settled. Compare the code with the approved text too: a change that the file does not show is `problems`.
+
+**Details that agents filled in.** The feature file can have a section `## Details filled in by agents` (a hand-off). At the
+gates `Analysis`, `Design` and `Code`, the coding and the general expert check each one. When it changes what the approved feature does for a user, or decides
+a business rule, choose `humanReview` and give the question.
+
 ### Security (`panel-security`)
 
 **A human must decide** when the work:
